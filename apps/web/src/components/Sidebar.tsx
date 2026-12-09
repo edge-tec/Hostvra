@@ -101,6 +101,7 @@ const adminNavGroups: NavGroup[] = [
       { label: 'Terminal', href: '/terminal', icon: Terminal, badge: 'CLI', badgeColor: 'blue' },
       { label: 'Cron Jobs', href: '/cron', icon: Clock },
       { label: 'Backups', href: '/backups', icon: DownloadCloud },
+      { label: 'Cloud Offsite Sync', href: '/backups/cloud', icon: DownloadCloud, badge: 'Rclone', badgeColor: 'emerald' },
       { label: 'App Store', href: '/app-store', icon: Boxes, badge: '1-Click', badgeColor: 'blue' },
       { label: 'Client Accounts', href: '/accounts', icon: Users, badge: 'WHM', badgeColor: 'purple' },
     ],

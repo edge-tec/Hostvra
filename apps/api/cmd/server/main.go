@@ -138,6 +138,7 @@ func main() {
 	logCenterHandler := handlers.NewLogCenterHandler(cfg, auditLogger)
 	supervisorHandler := handlers.NewSupervisorHandler(cfg, auditLogger)
 	sshTamperHandler := handlers.NewSSHTamperHandler(cfg, auditLogger)
+	cloudBackupHandler := handlers.NewCloudBackupHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -618,6 +619,17 @@ func main() {
 				r.Use(rbac.RequireAdmin())
 				r.Get("/status", sshTamperHandler.GetTamperStatus)
 				r.Post("/toggle", sshTamperHandler.ToggleTamperLock)
+			})
+
+			// Live Cloud Offsite Backup & Rclone Connector Engine (Admin-only)
+			r.Route("/cloud-backups", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/status", cloudBackupHandler.GetStatus)
+				r.Post("/remotes", cloudBackupHandler.CreateRemote)
+				r.Post("/remotes/{name}/test", cloudBackupHandler.TestRemote)
+				r.Delete("/remotes/{name}", cloudBackupHandler.DeleteRemote)
+				r.Put("/policy", cloudBackupHandler.UpdatePolicy)
+				r.Post("/run", cloudBackupHandler.RunBackupNow)
 			})
 
 			// Supervisor / Background Daemon Manager (Admin-only)
