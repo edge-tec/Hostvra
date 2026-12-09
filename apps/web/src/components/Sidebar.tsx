@@ -96,6 +96,7 @@ const adminNavGroups: NavGroup[] = [
     title: 'TOOLS & RUNTIMES',
     items: [
       { label: 'Docker Containers', href: '/docker', icon: Container },
+      { label: 'Supervisor Daemons', href: '/supervisor', icon: Layers, badge: 'Workers', badgeColor: 'purple' },
       { label: 'Terminal', href: '/terminal', icon: Terminal, badge: 'CLI', badgeColor: 'blue' },
       { label: 'Cron Jobs', href: '/cron', icon: Clock },
       { label: 'Backups', href: '/backups', icon: DownloadCloud },

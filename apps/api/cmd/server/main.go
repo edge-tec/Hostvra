@@ -136,6 +136,7 @@ func main() {
 	monitorHandler := handlers.NewMonitorHandler(cfg, dashboardHandler, auditLogger)
 	monitorHandler.StartCollector(context.Background(), 60*time.Second)
 	logCenterHandler := handlers.NewLogCenterHandler(cfg, auditLogger)
+	supervisorHandler := handlers.NewSupervisorHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -601,6 +602,16 @@ func main() {
 				r.Get("/status", logCenterHandler.GetFail2banStatus)
 				r.Post("/ban", logCenterHandler.Fail2banAction("ban"))
 				r.Post("/unban", logCenterHandler.Fail2banAction("unban"))
+			})
+
+			// Supervisor / Background Daemon Manager (Admin-only)
+			r.Route("/supervisor", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/programs", supervisorHandler.ListPrograms)
+				r.Post("/programs", supervisorHandler.CreateProgram)
+				r.Post("/programs/{name}/{action}", supervisorHandler.ControlProgram)
+				r.Delete("/programs/{name}", supervisorHandler.DeleteProgram)
+				r.Get("/programs/{name}/logs", supervisorHandler.GetProgramLogs)
 			})
 
 			// Server Fleet
