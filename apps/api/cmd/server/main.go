@@ -135,6 +135,7 @@ func main() {
 	dashboardHandler := handlers.NewDashboardHandler(cfg, dataStore, auditLogger)
 	monitorHandler := handlers.NewMonitorHandler(cfg, dashboardHandler, auditLogger)
 	monitorHandler.StartCollector(context.Background(), 60*time.Second)
+	logCenterHandler := handlers.NewLogCenterHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -587,6 +588,19 @@ func main() {
 				r.Get("/processes", monitorHandler.ListProcesses)
 				r.Post("/processes/{pid}/kill", monitorHandler.KillProcess)
 				r.Get("/connections", monitorHandler.ListConnections)
+			})
+
+			// Centralized Log Center & Fail2ban Banned IP Manager (Admin-only)
+			r.Route("/logs", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/sources", logCenterHandler.ListSources)
+				r.Get("/tail", logCenterHandler.TailLog)
+			})
+			r.Route("/security/fail2ban", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/status", logCenterHandler.GetFail2banStatus)
+				r.Post("/ban", logCenterHandler.Fail2banAction("ban"))
+				r.Post("/unban", logCenterHandler.Fail2banAction("unban"))
 			})
 
 			// Server Fleet
