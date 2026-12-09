@@ -141,6 +141,7 @@ func main() {
 	cloudBackupHandler := handlers.NewCloudBackupHandler(cfg, auditLogger)
 	wpToolkitHandler := handlers.NewWPToolkitHandler(cfg, auditLogger)
 	runtimeDeployHandler := handlers.NewRuntimeDeployHandler(cfg, auditLogger)
+	aiTroubleshooterHandler := handlers.NewAITroubleshooterHandler(cfg, dashboardHandler, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -650,6 +651,18 @@ func main() {
 				r.Post("/apps", runtimeDeployHandler.DeployApp)
 				r.Post("/apps/{id}/restart", runtimeDeployHandler.RestartApp)
 				r.Delete("/apps/{id}", runtimeDeployHandler.DeleteApp)
+			})
+
+			// Docker 1-Click App Templates & Built-in AI Server Doctor (Admin-only)
+			r.Route("/docker/templates", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/", aiTroubleshooterHandler.ListDockerTemplates)
+				r.Post("/deploy", aiTroubleshooterHandler.DeployDockerTemplate)
+			})
+			r.Route("/ai-assistant", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/diagnose", aiTroubleshooterHandler.RunDiagnosis)
+				r.Post("/analyze-log", aiTroubleshooterHandler.AnalyzeLogSnippet)
 			})
 
 			// Supervisor / Background Daemon Manager (Admin-only)
