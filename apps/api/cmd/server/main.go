@@ -140,6 +140,7 @@ func main() {
 	sshTamperHandler := handlers.NewSSHTamperHandler(cfg, auditLogger)
 	cloudBackupHandler := handlers.NewCloudBackupHandler(cfg, auditLogger)
 	wpToolkitHandler := handlers.NewWPToolkitHandler(cfg, auditLogger)
+	runtimeDeployHandler := handlers.NewRuntimeDeployHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -640,6 +641,15 @@ func main() {
 				r.Post("/harden", wpToolkitHandler.HardenSite)
 				r.Post("/sso", wpToolkitHandler.GenerateMagicLogin)
 				r.Post("/clone", wpToolkitHandler.CloneToStaging)
+			})
+
+			// Multi-Runtime App & Reverse Proxy Deployer (Node.js, Python, Go, Java, Proxy)
+			r.Route("/runtimes", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/overview", runtimeDeployHandler.GetOverview)
+				r.Post("/apps", runtimeDeployHandler.DeployApp)
+				r.Post("/apps/{id}/restart", runtimeDeployHandler.RestartApp)
+				r.Delete("/apps/{id}", runtimeDeployHandler.DeleteApp)
 			})
 
 			// Supervisor / Background Daemon Manager (Admin-only)

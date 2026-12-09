@@ -76,6 +76,7 @@ const adminNavGroups: NavGroup[] = [
       { label: 'SSL Certificates', href: '/ssl', icon: ShieldCheck },
       { label: 'PHP Versions', href: '/php', icon: Code2 },
       { label: 'Web Servers', href: '/webservers', icon: Layers, badge: 'Multi', badgeColor: 'purple' },
+      { label: 'App Runtimes & Proxy', href: '/runtimes', icon: Code2, badge: 'Node/Py', badgeColor: 'emerald' },
       { label: 'Databases', href: '/databases', icon: Database },
       { label: 'phpMyAdmin', href: '/phpmyadmin', icon: Database, badge: 'MySQL', badgeColor: 'amber' },
       { label: 'Mail Server', href: '/email', icon: Mail, badge: 'Cluster', badgeColor: 'blue' },
