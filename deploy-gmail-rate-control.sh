@@ -156,9 +156,9 @@ fi
 # 6. Step 4: Configure Conservative Backoff and Concurrency in main.cf
 log_info "Tuning delivery parameters and backoff timers..."
 postconf -e "gmail_destination_concurrency_limit = 1"
-postconf -e "gmail_destination_rate_delay = 1s"
+postconf -e "gmail_destination_rate_delay = 3s"
 postconf -e "gmail_destination_recipient_limit = 1"
-postconf -e "gmail_failed_cohort_limit = 1"
+postconf -e "gmail_destination_concurrency_failed_cohort_limit = 1"
 postconf -e "minimal_backoff_time = 300s"
 postconf -e "maximal_backoff_time = 4000s"
 postconf -e "smtp_tls_security_level = may"

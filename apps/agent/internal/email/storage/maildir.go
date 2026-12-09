@@ -12,7 +12,16 @@ func EnsureMaildir(basePath, domain, localPart string, uid, gid int) (string, er
 	if basePath == "" {
 		basePath = "/var/mail/vhosts"
 	}
-	mailboxDir := filepath.Join(basePath, domain, localPart)
+	domainDir := filepath.Join(basePath, domain)
+	mailboxDir := filepath.Join(domainDir, localPart)
+
+	// Ensure base and domain directories have traversable permissions before creating 0700 maildir
+	if err := os.MkdirAll(basePath, 0755); err != nil {
+		return "", fmt.Errorf("failed to create base mail directory %s: %w", basePath, err)
+	}
+	if err := os.MkdirAll(domainDir, 0750); err != nil {
+		return "", fmt.Errorf("failed to create domain mail directory %s: %w", domainDir, err)
+	}
 
 	// Standard Maildir top-level and special IMAP folders
 	folders := []string{
@@ -47,8 +56,10 @@ func EnsureMaildir(basePath, domain, localPart string, uid, gid int) (string, er
 		_ = os.WriteFile(subscriptionsPath, []byte(subsContent), 0600)
 	}
 
-	// Set ownership if running as root
+	// Set ownership on base, domain, and mailbox directories if running as root
 	if os.Geteuid() == 0 && uid > 0 && gid > 0 {
+		_ = os.Chown(basePath, uid, gid)
+		_ = os.Chown(domainDir, uid, gid)
 		_ = filepath.WalkDir(mailboxDir, func(path string, d fs.DirEntry, err error) error {
 			if err == nil {
 				_ = os.Chown(path, uid, gid)
