@@ -247,8 +247,12 @@ func discoverWordPressSites(webRoot string) []WPSiteOverview {
 		}
 		for _, dir := range candidates {
 			wpCfgPath := filepath.Join(dir, "wp-config.php")
+			wpVerPath := filepath.Join(dir, "wp-includes", "version.php")
 			info, statErr := os.Stat(wpCfgPath)
 			if statErr != nil || info.IsDir() {
+				continue
+			}
+			if _, verErr := os.Stat(wpVerPath); verErr != nil {
 				continue
 			}
 			sites = append(sites, inspectWordPressSite(domain, dir, info))
@@ -343,12 +347,12 @@ func applyWordPressHardening(sitePath string) ([]string, error) {
 		actions = append(actions, "Enabled DISALLOW_FILE_EDIT in wp-config.php")
 	}
 	if modified {
-		if err := os.WriteFile(cfgPath, []byte(cfgStr), 0600); err != nil {
+		if err := os.WriteFile(cfgPath, []byte(cfgStr), 0640); err != nil {
 			return nil, fmt.Errorf("failed to update wp-config.php: %w", err)
 		}
 	}
-	if err := os.Chmod(cfgPath, 0600); err == nil {
-		actions = append(actions, "Locked wp-config.php permissions to 0600")
+	if err := os.Chmod(cfgPath, 0640); err == nil {
+		actions = append(actions, "Locked wp-config.php permissions to 0640 (group-readable for PHP-FPM, blocked for world)")
 	}
 
 	// Block XML-RPC & wp-config.php in .htaccess

@@ -182,7 +182,7 @@ export default function WPToolkitPage() {
           <div className="p-4 rounded-xl bg-white dark:bg-[#121824] border border-slate-200 dark:border-slate-800 col-span-2 lg:col-span-1">
             <div className="text-xs text-slate-500 font-semibold">Hardening Checks</div>
             <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
-              XML-RPC Block · File Edit Lock · 0600 wp-config · Debug Off
+              XML-RPC Block · File Edit Lock · 0640 wp-config · Debug Off
             </div>
           </div>
         </div>
@@ -236,7 +236,7 @@ export default function WPToolkitPage() {
                   {[
                     { label: 'File Edit Disabled', ok: site.file_edit_disabled },
                     { label: 'XML-RPC Blocked', ok: site.xmlrpc_blocked },
-                    { label: 'wp-config 0600', ok: site.config_perm_hardened },
+                    { label: 'wp-config 0640', ok: site.config_perm_hardened },
                     { label: 'Debug Off', ok: site.debug_disabled },
                     { label: 'Readme Removed', ok: site.readme_removed },
                   ].map((item) => (
