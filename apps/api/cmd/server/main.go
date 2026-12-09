@@ -554,9 +554,9 @@ func main() {
 			})
 		})
 
-		// Real-Time Dashboard & Telemetry (Optional Auth - serves live server hardware metrics and user/default counts)
+		// Real-Time Dashboard & Telemetry (Authenticated - prevents unauthenticated host/resource disclosure)
 		r.Group(func(r chi.Router) {
-			r.Use(auth.OptionalMiddleware(cfg.JWTSecret))
+			r.Use(auth.Middleware(cfg.JWTSecret))
 			r.Get("/dashboard/overview", dashboardHandler.GetOverview)
 			r.Get("/system/telemetry", dashboardHandler.GetOverview)
 		})
