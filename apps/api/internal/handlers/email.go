@@ -3422,7 +3422,7 @@ protocol lmtp {
 				// 2. Outbound Transport Mapping & Gmail Dedicated Rate Limiting
 				_ = exec.Command("postconf", "-e", "transport_maps = hash:/etc/postfix/transport").Run()
 				_ = exec.Command("postconf", "-e", "gmail_destination_concurrency_limit = 1").Run()
-				_ = exec.Command("postconf", "-e", "gmail_destination_rate_delay = 1s").Run()
+				_ = exec.Command("postconf", "-e", "gmail_destination_rate_delay = 3s").Run()
 				_ = exec.Command("postconf", "-e", "gmail_destination_recipient_limit = 1").Run()
 				_ = exec.Command("postconf", "-e", "gmail_initial_destination_concurrency = 1").Run()
 				_ = exec.Command("postconf", "-e", "gmail_destination_concurrency_failed_cohort_limit = 1").Run()
@@ -3433,6 +3433,14 @@ protocol lmtp {
 				_ = exec.Command("postconf", "-e", "queue_run_delay = 300s").Run()
 				_ = exec.Command("postconf", "-e", "bounce_queue_lifetime = 5d").Run()
 				_ = exec.Command("postconf", "-e", "maximal_queue_lifetime = 5d").Run()
+
+				// Ensure Rspamd DKIM milters stay wired whenever Rspamd is active
+				if exec.Command("systemctl", "is-active", "--quiet", "rspamd").Run() == nil {
+					_ = exec.Command("postconf", "-e", "smtpd_milters = inet:127.0.0.1:11332").Run()
+					_ = exec.Command("postconf", "-e", "non_smtpd_milters = inet:127.0.0.1:11332").Run()
+					_ = exec.Command("postconf", "-e", "milter_default_action = accept").Run()
+					_ = exec.Command("postconf", "-e", "milter_protocol = 6").Run()
+				}
 
 				// Select transport based on socket availability
 				lmtpSocket := "/var/spool/postfix/private/dovecot-lmtp"
