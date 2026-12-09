@@ -137,6 +137,7 @@ func main() {
 	monitorHandler.StartCollector(context.Background(), 60*time.Second)
 	logCenterHandler := handlers.NewLogCenterHandler(cfg, auditLogger)
 	supervisorHandler := handlers.NewSupervisorHandler(cfg, auditLogger)
+	sshTamperHandler := handlers.NewSSHTamperHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -602,6 +603,21 @@ func main() {
 				r.Get("/status", logCenterHandler.GetFail2banStatus)
 				r.Post("/ban", logCenterHandler.Fail2banAction("ban"))
 				r.Post("/unban", logCenterHandler.Fail2banAction("unban"))
+			})
+
+			// SSH Hardening, Authorized Keys & Website Tamper-Proof (Admin-only)
+			r.Route("/security/ssh", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/config", sshTamperHandler.GetSSHConfig)
+				r.Put("/config", sshTamperHandler.UpdateSSHConfig)
+				r.Get("/keys", sshTamperHandler.ListSSHKeys)
+				r.Post("/keys", sshTamperHandler.AddSSHKey)
+				r.Delete("/keys/{index}", sshTamperHandler.DeleteSSHKey)
+			})
+			r.Route("/security/tamper", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/status", sshTamperHandler.GetTamperStatus)
+				r.Post("/toggle", sshTamperHandler.ToggleTamperLock)
 			})
 
 			// Supervisor / Background Daemon Manager (Admin-only)
