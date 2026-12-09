@@ -139,6 +139,7 @@ func main() {
 	supervisorHandler := handlers.NewSupervisorHandler(cfg, auditLogger)
 	sshTamperHandler := handlers.NewSSHTamperHandler(cfg, auditLogger)
 	cloudBackupHandler := handlers.NewCloudBackupHandler(cfg, auditLogger)
+	wpToolkitHandler := handlers.NewWPToolkitHandler(cfg, auditLogger)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -630,6 +631,15 @@ func main() {
 				r.Delete("/remotes/{name}", cloudBackupHandler.DeleteRemote)
 				r.Put("/policy", cloudBackupHandler.UpdatePolicy)
 				r.Post("/run", cloudBackupHandler.RunBackupNow)
+			})
+
+			// WordPress Toolkit Pro (Discovery, 1-Click Magic Login SSO, Hardening & Staging Clone)
+			r.Route("/wp-toolkit", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/sites", wpToolkitHandler.ListSites)
+				r.Post("/harden", wpToolkitHandler.HardenSite)
+				r.Post("/sso", wpToolkitHandler.GenerateMagicLogin)
+				r.Post("/clone", wpToolkitHandler.CloneToStaging)
 			})
 
 			// Supervisor / Background Daemon Manager (Admin-only)

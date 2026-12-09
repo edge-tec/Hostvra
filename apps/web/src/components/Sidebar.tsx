@@ -70,6 +70,7 @@ const adminNavGroups: NavGroup[] = [
       { label: 'Domain Manager', href: '/domains', icon: Globe },
       { label: 'DNS Zones', href: '/dns', icon: Globe },
       { label: 'Websites', href: '/websites', icon: Server },
+      { label: 'WP Toolkit Pro', href: '/wordpress', icon: Globe, badge: 'WP', badgeColor: 'blue' },
       { label: 'Directory (Files)', href: '/files', icon: FolderTree },
       { label: 'FTP Accounts', href: '/ftp', icon: FolderSync },
       { label: 'SSL Certificates', href: '/ssl', icon: ShieldCheck },
