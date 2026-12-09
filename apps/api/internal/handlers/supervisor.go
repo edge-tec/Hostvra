@@ -19,8 +19,9 @@ import (
 )
 
 var (
-	validSupervisorNameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{2,48}$`)
-	validUnixUserRegex       = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	validSupervisorNameRegex     = regexp.MustCompile(`^[a-zA-Z0-9_-]{2,48}$`)
+	validSupervisorFullNameRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]{2,48}(:[a-zA-Z0-9_.-]{1,48})?$`)
+	validUnixUserRegex           = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 )
 
 // SupervisorProgram represents a single Supervisor-managed background worker.
@@ -189,7 +190,7 @@ func (h *SupervisorHandler) ControlProgram(w http.ResponseWriter, r *http.Reques
 	name := strings.TrimSpace(chi.URLParam(r, "name"))
 	action := strings.ToLower(strings.TrimSpace(chi.URLParam(r, "action")))
 
-	if !validSupervisorNameRegex.MatchString(strings.Split(name, ":")[0]) {
+	if !validSupervisorFullNameRegex.MatchString(name) {
 		response.Error(w, http.StatusBadRequest, "INVALID_NAME", "Invalid supervisor program name", nil, "")
 		return
 	}

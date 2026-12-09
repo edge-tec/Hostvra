@@ -518,8 +518,22 @@ func isSafeWebRootFile(webRoot, cleanPath string) bool {
 	if cleanPath == "" || !filepath.IsAbs(cleanPath) || strings.Contains(cleanPath, "..") {
 		return false
 	}
-	prefix := filepath.Clean(webRoot) + string(os.PathSeparator)
-	return strings.HasPrefix(cleanPath, prefix)
+	cleanRoot := filepath.Clean(webRoot)
+	prefix := cleanRoot + string(os.PathSeparator)
+	if !strings.HasPrefix(cleanPath, prefix) {
+		return false
+	}
+	// Resolve symlinks when the file exists to prevent symlink escape outside webRoot
+	if resolved, err := filepath.EvalSymlinks(cleanPath); err == nil {
+		resolvedRoot, rootErr := filepath.EvalSymlinks(cleanRoot)
+		if rootErr != nil {
+			resolvedRoot = cleanRoot
+		}
+		if !strings.HasPrefix(resolved, resolvedRoot+string(os.PathSeparator)) {
+			return false
+		}
+	}
+	return true
 }
 
 func splitNonEmptyLines(s string) []string {

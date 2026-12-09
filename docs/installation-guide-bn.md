@@ -161,8 +161,8 @@ sudo systemctl enable --now hostvra-agent.service
 
 | পরিবেশ (Environment) | প্যানেল URL | অ্যাডমিন ইমেইল | পাসওয়ার্ড | রোল |
 |---|---|---|---|---|
-| **লোকাল টেস্ট / ডেভেলপমেন্ট** | `http://localhost:3000/login` | `admin@hostvra.com` | `Miz@n2129` | Super Admin |
-| **প্রোডাকশন সার্ভার** | `http://<SERVER_IP>:8080` | `admin@hostvra.com` | `Miz@n2129` | Super Admin |
+| **লোকাল টেস্ট / ডেভেলপমেন্ট** | `http://localhost:3000/login` | `admin@hostvra.com` | `<SET_IN_API_ENV>` | Super Admin |
+| **প্রোডাকশন সার্ভার** | `http://<SERVER_IP>:8080` | `admin@hostvra.com` | `<AUTO_GENERATED_ON_INSTALL>` | Super Admin |
 
 ### সার্ভার থেকে পাসওয়ার্ড দেখা
 প্রোডাকশন সার্ভারের এনভায়রনমেন্ট কনফিগারেশন দেখতে:

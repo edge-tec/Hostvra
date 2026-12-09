@@ -134,8 +134,9 @@ func (h *RuntimeDeployHandler) DeployApp(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		upstream = fmt.Sprintf("http://127.0.0.1:%d", req.Port)
-	} else if !strings.HasPrefix(upstream, "http://") && !strings.HasPrefix(upstream, "https://") {
-		response.Error(w, http.StatusBadRequest, "INVALID_UPSTREAM", "Upstream URL must start with http:// or https://", nil, "")
+	} else if (!strings.HasPrefix(upstream, "http://") && !strings.HasPrefix(upstream, "https://")) ||
+		strings.ContainsAny(upstream, " \t\r\n;{}'\"`\\") {
+		response.Error(w, http.StatusBadRequest, "INVALID_UPSTREAM", "Upstream URL must be a clean http:// or https:// URL without spaces or control characters", nil, "")
 		return
 	}
 

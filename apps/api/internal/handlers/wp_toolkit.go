@@ -379,10 +379,24 @@ func isSafeWPDir(webRoot, cleanPath string) bool {
 	if cleanPath == "" || !filepath.IsAbs(cleanPath) || strings.Contains(cleanPath, "..") {
 		return false
 	}
-	prefix := filepath.Clean(webRoot) + string(os.PathSeparator)
+	cleanRoot := filepath.Clean(webRoot)
+	prefix := cleanRoot + string(os.PathSeparator)
 	if !strings.HasPrefix(cleanPath, prefix) {
 		return false
 	}
-	_, err := os.Stat(filepath.Join(cleanPath, "wp-config.php"))
-	return err == nil
+	cfgPath := filepath.Join(cleanPath, "wp-config.php")
+	if _, err := os.Stat(cfgPath); err != nil {
+		return false
+	}
+	// Prevent symlink escape outside webRoot
+	if resolved, err := filepath.EvalSymlinks(cfgPath); err == nil {
+		resolvedRoot, rootErr := filepath.EvalSymlinks(cleanRoot)
+		if rootErr != nil {
+			resolvedRoot = cleanRoot
+		}
+		if !strings.HasPrefix(resolved, resolvedRoot+string(os.PathSeparator)) {
+			return false
+		}
+	}
+	return true
 }
