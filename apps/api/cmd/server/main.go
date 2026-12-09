@@ -133,6 +133,8 @@ func main() {
 	terminalHandler := handlers.NewTerminalHandler(cfg, dataStore, auditLogger)
 	appStoreHandler := handlers.NewAppStoreHandler(cfg, dataStore, auditLogger)
 	dashboardHandler := handlers.NewDashboardHandler(cfg, dataStore, auditLogger)
+	monitorHandler := handlers.NewMonitorHandler(cfg, dashboardHandler, auditLogger)
+	monitorHandler.StartCollector(context.Background(), 60*time.Second)
 	fileHandler := handlers.NewFileHandler(cfg, dataStore, auditLogger)
 	firewallHandler := handlers.NewFirewallHandler(cfg, dataStore, auditLogger)
 	cronHandler := handlers.NewCronHandler(cfg, dataStore, auditLogger)
@@ -577,6 +579,15 @@ func main() {
 
 			r.With(rbac.RequireAdmin()).Post("/system/fix", dashboardHandler.RunFix)
 			r.With(rbac.RequireAdmin()).Post("/system/restart", dashboardHandler.RestartTarget)
+
+			// Historical System Monitor & Live Process Manager (Admin-only)
+			r.Route("/monitor", func(r chi.Router) {
+				r.Use(rbac.RequireAdmin())
+				r.Get("/history", monitorHandler.GetHistory)
+				r.Get("/processes", monitorHandler.ListProcesses)
+				r.Post("/processes/{pid}/kill", monitorHandler.KillProcess)
+				r.Get("/connections", monitorHandler.ListConnections)
+			})
 
 			// Server Fleet
 			r.Route("/servers", func(r chi.Router) {

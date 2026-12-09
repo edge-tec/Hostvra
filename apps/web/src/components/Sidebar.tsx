@@ -65,6 +65,7 @@ const adminNavGroups: NavGroup[] = [
     title: 'SERVER & HOSTING',
     items: [
       { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { label: 'System Monitor', href: '/monitor', icon: Activity, badge: '7D', badgeColor: 'emerald' },
       { label: 'Server Fleet', href: '/servers', icon: Server, badge: 'Nodes', badgeColor: 'blue' },
       { label: 'Domain Manager', href: '/domains', icon: Globe },
       { label: 'DNS Zones', href: '/dns', icon: Globe },
