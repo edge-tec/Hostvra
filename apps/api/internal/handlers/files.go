@@ -940,8 +940,12 @@ func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		info, err := os.Stat(clean)
+		info, err := os.Lstat(clean)
 		if err != nil {
+			if os.IsNotExist(err) {
+				// Already removed/moved earlier in the same bulk operation
+				continue
+			}
 			errorMessages = append(errorMessages, fmt.Sprintf("%s: %s", clean, err.Error()))
 			continue
 		}
@@ -951,7 +955,8 @@ func (h *FileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		physicalTrashPath := filepath.Join(trashBase, trashFilename)
 
 		var totalSize int64
-		isDir := info.IsDir()
+		isSymlink := info.Mode()&os.ModeSymlink != 0
+		isDir := info.IsDir() && !isSymlink
 		if isDir {
 			sz, _, _, _ := h.fileMgr.CalculateDirSize(clean)
 			totalSize = sz
@@ -1723,8 +1728,12 @@ func (h *FileHandler) MoveToTrash(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		info, err := os.Stat(clean)
+		info, err := os.Lstat(clean)
 		if err != nil {
+			if os.IsNotExist(err) {
+				// Already removed/moved earlier in the same bulk operation
+				continue
+			}
 			errorMessages = append(errorMessages, fmt.Sprintf("%s: %s", clean, err.Error()))
 			continue
 		}
@@ -1734,7 +1743,8 @@ func (h *FileHandler) MoveToTrash(w http.ResponseWriter, r *http.Request) {
 		physicalTrashPath := filepath.Join(trashBase, trashFilename)
 
 		var totalSize int64
-		isDir := info.IsDir()
+		isSymlink := info.Mode()&os.ModeSymlink != 0
+		isDir := info.IsDir() && !isSymlink
 		if isDir {
 			sz, _, _, _ := h.fileMgr.CalculateDirSize(clean)
 			totalSize = sz

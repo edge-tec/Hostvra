@@ -314,8 +314,8 @@ func (fm *FileManager) Rename(oldPath, newPath string) error {
 	}
 
 	// 2. If atomic rename failed (e.g. cross-device link EXDEV across mount points / filesystems),
-	// fallback to recursive copy + source deletion
-	info, statErr := os.Stat(valOld)
+	// fallback to recursive copy + source deletion (using Lstat so symlinks & broken symlinks move cleanly)
+	info, statErr := os.Lstat(valOld)
 	if statErr != nil {
 		return renameErr
 	}
@@ -326,7 +326,14 @@ func (fm *FileManager) Rename(oldPath, newPath string) error {
 	}
 
 	var copyErr error
-	if info.IsDir() {
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, linkErr := os.Readlink(valOld)
+		if linkErr != nil {
+			return fmt.Errorf("cross-device symlink read failed: %w", linkErr)
+		}
+		_ = os.Remove(valNew)
+		copyErr = os.Symlink(target, valNew)
+	} else if info.IsDir() {
 		copyErr = copyDir(valOld, valNew)
 	} else {
 		copyErr = copyFile(valOld, valNew)
