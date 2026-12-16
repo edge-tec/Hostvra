@@ -515,13 +515,7 @@ export default function WebsitesPage() {
         }
       }
 
-      // Check collision with existing websites
-      const existing = websites.find((w) => w.document_root.toLowerCase() === root.toLowerCase() && w.primary_domain.toLowerCase() !== d);
-      if (existing) {
-        showToast(`Directory '${root}' is already used by website '${existing.primary_domain}'. Different domains must use different directories.`, true);
-        setCreatingSite(false);
-        return;
-      }
+      // Allow sharing an existing website's directory (e.g. subdomain click.mailszo.com -> /var/www/mailszo.com/public_html)
       assignedRoots.set(d, root);
     }
 
@@ -531,12 +525,16 @@ export default function WebsitesPage() {
 
       for (const domain of domainLines) {
         const docRoot = assignedRoots.get(domain)!;
+        const matchedExisting = websites.find(
+          (w) => w.document_root.toLowerCase() === docRoot.toLowerCase() && w.primary_domain.toLowerCase() !== domain
+        );
         const res = await apiFetch<Website>('/api/v1/websites', {
           method: 'POST',
           body: JSON.stringify({
             server_id: effectiveServerID,
             primary_domain: domain,
             document_root: docRoot,
+            allow_shared_root: Boolean(matchedExisting),
             php_version: newPhpVer === 'Static' ? undefined : newPhpVer,
             app_type: computedAppType,
             web_server_type: newWebServer,
@@ -2396,11 +2394,29 @@ export default function WebsitesPage() {
 
                 {/* Root Directory */}
                 <div>
-                  <div className="flex items-center justify-between mb-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                     <label className="block text-slate-700 dark:text-slate-300">Document Root</label>
-                    <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                      Separate directory per domain
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {websites.length > 0 && (
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setNewDocRoot(e.target.value);
+                              setDocRootCustomized(true);
+                            }
+                          }}
+                          className="px-2 py-0.5 text-[11px] rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer"
+                        >
+                          <option value="">Link to existing website folder...</option>
+                          {websites.map((w) => (
+                            <option key={w.id} value={w.document_root}>
+                              {w.primary_domain} ({w.document_root})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                   </div>
                   <input
                     type="text"
@@ -2412,9 +2428,23 @@ export default function WebsitesPage() {
                     placeholder="/var/www/example.com/public_html"
                     className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-surface-800 border border-slate-300 dark:border-surface-700 text-slate-900 dark:text-white font-mono focus:outline-none"
                   />
-                  <span className="text-[11px] text-slate-400">
-                    Default: <code className="text-emerald-500 font-mono">/var/www/&#123;domain&#125;/public_html</code>. Different domains automatically get their own separate directories.
-                  </span>
+                  {(() => {
+                    const sharedSite = websites.find(
+                      (w) => w.document_root.toLowerCase() === newDocRoot.trim().toLowerCase()
+                    );
+                    if (sharedSite) {
+                      return (
+                        <span className="mt-1 inline-block text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                          Shared Directory Mode: Linked to {sharedSite.primary_domain} — both domains will serve the same website files safely.
+                        </span>
+                      );
+                    }
+                    return (
+                      <span className="text-[11px] text-slate-400">
+                        Default: <code className="text-emerald-500 font-mono">/var/www/&#123;domain&#125;/public_html</code>. You can also link a subdomain to an existing website&apos;s directory above.
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 {/* Web Server & PHP Version */}

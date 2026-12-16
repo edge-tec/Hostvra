@@ -159,11 +159,21 @@ type CreateWebsiteRequest struct {
 	ServerID        string  `json:"server_id"`
 	PrimaryDomain   string  `json:"primary_domain"`
 	DocumentRoot    string  `json:"document_root"`
+	AllowSharedRoot bool    `json:"allow_shared_root,omitempty"`
 	PHPVersion      *string `json:"php_version"`
 	AppType         string  `json:"app_type"` // php, static, proxy
 	ProxyPort       *int    `json:"proxy_port"`
 	AccountUsername string  `json:"account_username,omitempty"`
 	SystemUser      string  `json:"system_user,omitempty"`
+}
+
+func isSubdomainRelation(a, b string) bool {
+	a = strings.ToLower(strings.TrimSpace(a))
+	b = strings.ToLower(strings.TrimSpace(b))
+	if a == "" || b == "" || a == b {
+		return false
+	}
+	return strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a)
 }
 
 func (h *WebsiteHandler) resolveOrgID(ctx context.Context, claimsOrgID uuid.UUID) uuid.UUID {
@@ -880,13 +890,22 @@ func (h *WebsiteHandler) Create(w http.ResponseWriter, r *http.Request) {
 		req.DocumentRoot = cleanDocRoot
 	}
 
-	// Enforce distinct document roots: different domains must not share the same directory across any tenant
+	// Enforce cross-tenant directory isolation while allowing same-tenant subdomains or explicit shared roots
+	var sharedParentUser string
+	isAdminReq := claims != nil && (claims.IsSuperAdmin || claims.Role == "admin" || claims.Role == "superadmin" || claims.Role == "owner")
 	if existingSites, err := h.store.ListWebsitesByOrg(r.Context(), uuid.Nil); err == nil {
 		for _, es := range existingSites {
 			if es != nil && !strings.EqualFold(es.PrimaryDomain, req.PrimaryDomain) {
 				if strings.EqualFold(filepath.Clean(es.DocumentRoot), req.DocumentRoot) {
-					response.Error(w, http.StatusBadRequest, "DIRECTORY_IN_USE", fmt.Sprintf("Document root '%s' is already in use by website '%s'. Different domains must use distinct directories.", req.DocumentRoot, es.PrimaryDomain), nil, "")
-					return
+					sameTenant := es.OrganizationID == orgID || isAdminReq
+					canShare := sameTenant && (req.AllowSharedRoot || isSubdomainRelation(req.PrimaryDomain, es.PrimaryDomain))
+					if !canShare {
+						response.Error(w, http.StatusBadRequest, "DIRECTORY_IN_USE", fmt.Sprintf("Document root '%s' is already in use by website '%s'. Enable shared directory or use a subdomain of '%s' owned by your account.", req.DocumentRoot, es.PrimaryDomain, es.PrimaryDomain), nil, "")
+						return
+					}
+					if es.SystemUser != "" {
+						sharedParentUser = es.SystemUser
+					}
 				}
 			}
 		}
@@ -904,13 +923,18 @@ func (h *WebsiteHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	systemUser := isolation.DeriveUsername(req.PrimaryDomain)
-	if req.SystemUser != "" {
+	if sharedParentUser != "" && req.SystemUser == "" {
+		// Inherit existing website's POSIX owner so PHP-FPM has full access to the shared directory
+		systemUser = sharedParentUser
+	} else if req.SystemUser != "" {
 		systemUser = req.SystemUser
 	}
 	limits := isolation.DefaultResourceLimits()
-	if isoInfo, err := h.isolationMgr.ProvisionWebsiteIsolation(r.Context(), req.PrimaryDomain, phpVer, &limits); err == nil && isoInfo != nil {
-		if req.SystemUser == "" {
-			systemUser = isoInfo.Username
+	if sharedParentUser == "" {
+		if isoInfo, err := h.isolationMgr.ProvisionWebsiteIsolation(r.Context(), req.PrimaryDomain, phpVer, &limits); err == nil && isoInfo != nil {
+			if req.SystemUser == "" {
+				systemUser = isoInfo.Username
+			}
 		}
 	}
 
@@ -1073,46 +1097,59 @@ func (h *WebsiteHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		"domain":  site.PrimaryDomain,
 	}
 
-	// --- 1. Trash or permanently delete website files ---
+	// --- 1. Trash or permanently delete website files (preserve if shared with another active website!) ---
+	sharedWithOther := false
+	if site.DocumentRoot != "" {
+		docRootCheck := filepath.Clean(site.DocumentRoot)
+		if allSites, listErr := h.store.ListWebsitesByOrg(r.Context(), uuid.Nil); listErr == nil {
+			for _, other := range allSites {
+				if other != nil && other.ID != site.ID && strings.EqualFold(filepath.Clean(other.DocumentRoot), docRootCheck) {
+					sharedWithOther = true
+					break
+				}
+			}
+		}
+	}
 	if deleteFiles && site.DocumentRoot != "" {
 		docRoot := filepath.Clean(site.DocumentRoot)
-		if !isSafeWebsiteRoot(docRoot) {
+		if sharedWithOther {
+			result["files_action"] = "preserved_shared_root"
+		} else if !isSafeWebsiteRoot(docRoot) {
 			response.Error(w, http.StatusBadRequest, "UNSAFE_PATH",
 				fmt.Sprintf("Document root '%s' is a protected system path and cannot be deleted", docRoot), nil, "")
 			return
-		}
+		} else {
+			targetPath := docRoot
+			parentDir := filepath.Dir(docRoot)
+			// If docRoot is /var/www/<domain>/... where <domain> equals site.PrimaryDomain,
+			// clean up the entire /var/www/<domain> directory so no orphaned domain directory lingers
+			if filepath.Dir(parentDir) == "/var/www" && strings.EqualFold(filepath.Base(parentDir), site.PrimaryDomain) {
+				targetPath = parentDir
+			}
 
-		targetPath := docRoot
-		parentDir := filepath.Dir(docRoot)
-		// If docRoot is /var/www/<domain>/... where <domain> equals site.PrimaryDomain,
-		// clean up the entire /var/www/<domain> directory so no orphaned domain directory lingers
-		if filepath.Dir(parentDir) == "/var/www" && strings.EqualFold(filepath.Base(parentDir), site.PrimaryDomain) {
-			targetPath = parentDir
-		}
-
-		if _, statErr := os.Stat(targetPath); statErr == nil {
-			if req.PermanentWipe {
-				// Permanent wipe — no recovery
-				if rmErr := h.fileMgr.Delete(targetPath); rmErr != nil {
-					result["files_error"] = rmErr.Error()
+			if _, statErr := os.Stat(targetPath); statErr == nil {
+				if req.PermanentWipe {
+					// Permanent wipe — no recovery
+					if rmErr := h.fileMgr.Delete(targetPath); rmErr != nil {
+						result["files_error"] = rmErr.Error()
+					} else {
+						result["files_action"] = "permanently_deleted"
+					}
 				} else {
-					result["files_action"] = "permanently_deleted"
-				}
-			} else {
-				// Move to Enterprise Trash Bin (default — reversible)
-				trashBase := h.trashDir()
-				trashID := uuid.New()
-				trashFilename := fmt.Sprintf("%s_%s", trashID.String(), site.PrimaryDomain)
-				physicalTrashPath := filepath.Join(trashBase, trashFilename)
+					// Move to Enterprise Trash Bin (default — reversible)
+					trashBase := h.trashDir()
+					trashID := uuid.New()
+					trashFilename := fmt.Sprintf("%s_%s", trashID.String(), site.PrimaryDomain)
+					physicalTrashPath := filepath.Join(trashBase, trashFilename)
 
-				// Calculate size before moving
-				var totalSize int64
-				if sz, _, _, sErr := h.fileMgr.CalculateDirSize(targetPath); sErr == nil {
-					totalSize = sz
-				}
+					// Calculate size before moving
+					var totalSize int64
+					if sz, _, _, sErr := h.fileMgr.CalculateDirSize(targetPath); sErr == nil {
+						totalSize = sz
+					}
 
-				if mvErr := h.fileMgr.Rename(targetPath, physicalTrashPath); mvErr != nil {
-					// Fallback to permanent delete if moving to trash failed
+					if mvErr := h.fileMgr.Rename(targetPath, physicalTrashPath); mvErr != nil {
+						// Fallback to permanent delete if moving to trash failed
 					if rmErr := h.fileMgr.Delete(targetPath); rmErr != nil {
 						result["files_error"] = fmt.Sprintf("Trash move failed: %s; Delete failed: %s", mvErr.Error(), rmErr.Error())
 					} else {
@@ -1162,11 +1199,12 @@ func (h *WebsiteHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		if targetPath != parentDir && filepath.Dir(parentDir) == "/var/www" && strings.EqualFold(filepath.Base(parentDir), site.PrimaryDomain) {
 			_ = os.Remove(parentDir)
 		}
+		}
 	}
 
 	// --- 2. Clean up FTP accounts ---
-	if req.DeleteFTP || req.DeleteFiles == nil {
-		// Remove FTP user matching the website's system user
+	if (req.DeleteFTP || req.DeleteFiles == nil) && !sharedWithOther {
+		// Remove FTP user matching the website's system user (only when not shared with another site)
 		if site.SystemUser != "" {
 			_ = exec.Command("userdel", "--force", site.SystemUser).Run()
 			result["ftp_action"] = "cleaned"
