@@ -27,10 +27,11 @@ import (
 )
 
 type SettingsHandler struct {
-	cfg      *config.Config
-	store    store.Store
-	audit    *audit.Logger
-	emailSvc *email.Service
+	panelCertDirs []string
+	cfg           *config.Config
+	store         store.Store
+	audit         *audit.Logger
+	emailSvc      *email.Service
 }
 
 func NewSettingsHandler(cfg *config.Config, s store.Store, a *audit.Logger) *SettingsHandler {
@@ -162,6 +163,17 @@ type PanelCertInfo struct {
 	IsValid       bool   `json:"is_valid"`
 }
 
+func (h *SettingsHandler) certificateDirs() []string {
+	if len(h.panelCertDirs) > 0 {
+		return h.panelCertDirs
+	}
+	dirs := []string{"/var/lib/hostvra/ssl"}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs, filepath.Join(home, ".hostvra", "ssl"))
+	}
+	return append(dirs, filepath.Join(os.TempDir(), "hostvra-ssl"))
+}
+
 func (h *SettingsHandler) GetPanelCert(w http.ResponseWriter, r *http.Request) {
 	settings, _ := h.store.GetSystemSettings(r.Context())
 	domain := "localhost"
@@ -169,13 +181,11 @@ func (h *SettingsHandler) GetPanelCert(w http.ResponseWriter, r *http.Request) {
 		domain = settings.PanelDomain
 	}
 
-	certPaths := []string{
-		"/etc/letsencrypt/live/" + domain + "/fullchain.pem",
-		"/var/lib/hostvra/ssl/panel.crt",
-		filepath.Join(os.TempDir(), "hostvra-ssl", "panel.crt"),
-		"/var/lib/hostvra/ssl/cert.pem",
-		"/etc/ssl/certs/ssl-cert-snakeoil.pem",
+	certPaths := []string{"/etc/letsencrypt/live/" + domain + "/fullchain.pem"}
+	for _, dir := range h.certificateDirs() {
+		certPaths = append(certPaths, filepath.Join(dir, "panel.crt"))
 	}
+	certPaths = append(certPaths, "/var/lib/hostvra/ssl/cert.pem")
 
 	for _, p := range certPaths {
 		data, err := os.ReadFile(p)
@@ -273,14 +283,16 @@ func (h *SettingsHandler) ConfigurePanelSSL(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Target certificate path
-	sslDir := "/var/lib/hostvra/ssl"
-	if err := os.MkdirAll(sslDir, 0755); err != nil {
-		home, _ := os.UserHomeDir()
-		sslDir = filepath.Join(home, ".hostvra", "ssl")
-		if err2 := os.MkdirAll(sslDir, 0755); err2 != nil {
-			sslDir = filepath.Join(os.TempDir(), "hostvra-ssl")
-			_ = os.MkdirAll(sslDir, 0755)
+	var sslDir string
+	for _, dir := range h.certificateDirs() {
+		if err := os.MkdirAll(dir, 0700); err == nil {
+			sslDir = dir
+			break
 		}
+	}
+	if sslDir == "" {
+		response.Error(w, http.StatusInternalServerError, "SSL_DIR_ERROR", "Cannot create panel certificate directory", nil, "")
+		return
 	}
 
 	certPath := filepath.Join(sslDir, "panel.crt")
@@ -752,5 +764,3 @@ func (h *SettingsHandler) BroadcastSystemUpdate(w http.ResponseWriter, r *http.R
 		"recipients": sentCount,
 	}, nil)
 }
-
-

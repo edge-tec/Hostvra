@@ -22,6 +22,12 @@ func TestSettingsHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	auditLogger := audit.NewLogger(memStore, logger)
 	h := NewSettingsHandler(cfg, memStore, auditLogger)
+	temp := t.TempDir()
+	blocked := temp + "/blocked"
+	if err := os.WriteFile(blocked, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.panelCertDirs = []string{blocked + "/ssl", temp + "/fallback"}
 
 	t.Run("Get Default Settings", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/settings", nil)

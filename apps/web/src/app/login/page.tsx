@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { localDestination } from '@/lib/pricing.mjs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Flame, Lock, Mail, ArrowRight, AlertCircle, ShieldCheck, Key, ArrowLeft } from 'lucide-react';
@@ -27,7 +28,7 @@ export default function LoginPage() {
       }
       const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
       const redirectParam = urlParams?.get('redirect');
-      const destination = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/dashboard';
+      const destination = localDestination(redirectParam) || '/dashboard';
       router.replace(destination);
     }
   }, [router]);
@@ -125,7 +126,7 @@ export default function LoginPage() {
     }
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const redirectParam = urlParams?.get('redirect');
-    const destination = redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/dashboard';
+    const destination = localDestination(redirectParam) || '/dashboard';
     window.location.href = destination;
   };
 

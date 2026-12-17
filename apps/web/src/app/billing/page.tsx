@@ -1136,10 +1136,10 @@ export default function BillingPage() {
   };
 
   const safePlans = Array.isArray(plans) ? plans : [];
-  const safeSubscriptions = Array.isArray(subscriptions) ? subscriptions : [];
-  const safeInvoices = Array.isArray(invoices) ? invoices : [];
+  const safeSubscriptions = useMemo(() => Array.isArray(subscriptions) ? subscriptions : [], [subscriptions]);
+  const safeInvoices = useMemo(() => Array.isArray(invoices) ? invoices : [], [invoices]);
   const safeGateways = Array.isArray(gateways) ? gateways : [];
-  const safeTrials = Array.isArray(trialsList) ? trialsList : [];
+  const safeTrials = useMemo(() => Array.isArray(trialsList) ? trialsList : [], [trialsList]);
 
   // Total active subscriptions count
   const activeSubsCount = useMemo(() => {

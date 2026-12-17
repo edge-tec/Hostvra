@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
+import { localDestination, annualPrice } from '@/lib/pricing.mjs';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Flame, Lock, Mail, User, Building, ArrowRight, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
@@ -10,10 +11,10 @@ function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const planSlug = searchParams.get('plan');
-  const cycleParam = (searchParams.get('cycle') as 'monthly' | 'yearly') || 'monthly';
+  const cycleParam = searchParams.get('cycle') === 'yearly' ? 'yearly' : 'monthly';
   const isTrialParam = searchParams.get('trial') === 'true';
   const refParam = searchParams.get('ref');
-  const nextParam = searchParams.get('next');
+  const nextParam = localDestination(searchParams.get('next'));
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -21,6 +22,8 @@ function RegisterForm() {
   const [password, setPassword] = useState('');
   const [referralCode, setReferralCode] = useState('');
   const [selectedPlan, setSelectedPlan] = useState<HostingPlan | null>(null);
+  const [planFailed, setPlanFailed] = useState(false);
+  const needsPlan = Boolean((planSlug || isTrialParam) && !selectedPlan);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,22 +49,23 @@ function RegisterForm() {
   }, [refParam]);
 
   useEffect(() => {
+    let active = true;
+    setSelectedPlan(null);
+    setPlanFailed(false);
     if (!planSlug) return;
-    async function fetchPlan() {
-      try {
-        const res = await apiFetch<HostingPlan>(`/api/v1/billing/plans/${planSlug}`);
-        if (res.success && res.data) {
-          setSelectedPlan(res.data);
-        }
-      } catch {
-        // Ignored
-      }
-    }
-    fetchPlan();
-  }, [planSlug]);
+    apiFetch<HostingPlan>(`/api/v1/billing/plans/${encodeURIComponent(planSlug)}`)
+      .then(({ data }) => {
+        if (!active) return;
+        if (data?.is_active && (!isTrialParam || data.trial_allowed)) setSelectedPlan(data);
+        else setPlanFailed(true);
+      })
+      .catch(() => { if (active) setPlanFailed(true); });
+    return () => { active = false; };
+  }, [planSlug, isTrialParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (needsPlan || loading) return;
     setLoading(true);
     setError(null);
 
@@ -113,7 +117,7 @@ function RegisterForm() {
               plan_id: selectedPlan.id,
               billing_cycle: cycleParam,
               auto_renew: true,
-              start_trial: isTrialParam || selectedPlan.trial_allowed,
+              start_trial: isTrialParam,
               payment_method: isTrialParam ? 'free_trial' : 'pending',
             }),
           });
@@ -180,6 +184,11 @@ function RegisterForm() {
       )}
 
       {/* Selected Plan Summary Banner */}
+      {needsPlan && (
+        <p role="status" className="text-sm text-center mb-4">
+          {planFailed || !planSlug ? <Link href="/#pricing" className="underline">Choose an available hosting plan</Link> : 'Loading plan…'}
+        </p>
+      )}
       {selectedPlan && (
         <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 flex items-center justify-between text-xs">
           <div className="flex items-center gap-3">
@@ -191,13 +200,13 @@ function RegisterForm() {
                 <span>{selectedPlan.name}</span>
                 {isTrialParam && (
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-black uppercase">
-                    14-Day Free Trial
+                    {selectedPlan.trial_days || 14}-Day Free Trial
                   </span>
                 )}
               </div>
               <div className="text-slate-500 dark:text-slate-400 mt-0.5">
                 {cycleParam === 'yearly'
-                  ? `$${selectedPlan.price_yearly}/yr (~$${(selectedPlan.price_yearly / 12).toFixed(2)}/mo)`
+                  ? `$${annualPrice(selectedPlan)}/yr (~$${(annualPrice(selectedPlan) / 12).toFixed(2)}/mo)`
                   : `$${selectedPlan.price_monthly}/mo`}
               </div>
             </div>
@@ -291,7 +300,7 @@ function RegisterForm() {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || needsPlan}
               className="w-full py-3 px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:bg-[#166534] disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer group"
             >
               {loading ? (
@@ -299,7 +308,7 @@ function RegisterForm() {
               ) : (
                 <>
                   <span>
-                    {isTrialParam ? 'Start 14-Day Free Trial' : selectedPlan ? 'Continue to Checkout' : 'Create Account'}
+                    {isTrialParam ? `Start ${selectedPlan?.trial_days || 14}-Day Free Trial` : selectedPlan ? 'Continue to Checkout' : 'Create Account'}
                   </span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                 </>
@@ -311,7 +320,7 @@ function RegisterForm() {
 
       <p className="text-center text-sm text-slate-600 dark:text-slate-400 font-medium">
         Already have an account?{' '}
-        <Link href="/login" className="text-[#16A34A] dark:text-emerald-400 font-bold hover:underline">
+        <Link href={nextParam ? `/login?redirect=${encodeURIComponent(nextParam)}` : '/login'} className="text-[#16A34A] dark:text-emerald-400 font-bold hover:underline">
           Sign In
         </Link>
       </p>

@@ -6,26 +6,15 @@ import Link from 'next/link';
 import { apiFetch, getStoredToken } from '@/lib/api';
 import { Check, Tag, ShoppingCart, ArrowRight, ShieldCheck, Globe, Coins, CreditCard, Wallet, AlertCircle } from 'lucide-react';
 
-interface HostingPlan {
-  id: string;
-  name: string;
-  slug?: string;
-  description: string;
-  price_monthly: number;
-  price_yearly: number;
-  disk_space_mb?: number;
-  bandwidth_mb?: number;
-  disk_gb?: number;
-  bandwidth_gb?: number;
-  max_websites: number;
-}
+import { useHostingPlans } from '@/lib/useHostingPlans';
+import { annualPrice, selectPlan } from '@/lib/pricing.mjs';
 
 function OrderCartContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [plans, setPlans] = useState<HostingPlan[]>([]);
+  const { plans, loading, retry } = useHostingPlans();
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
-  const [cycle, setCycle] = useState<'monthly' | 'yearly'>((searchParams.get('cycle') as 'monthly' | 'yearly') || 'monthly');
+  const [cycle, setCycle] = useState<'monthly' | 'yearly'>(searchParams.get('cycle') === 'yearly' ? 'yearly' : 'monthly');
   const [domainName, setDomainName] = useState<string>(searchParams.get('domain') || '');
   const [couponCode, setCouponCode] = useState<string>((searchParams.get('coupon') || '').toUpperCase());
   const [couponResult, setCouponResult] = useState<any>(null);
@@ -38,22 +27,12 @@ function OrderCartContent() {
 
   useEffect(() => {
     setIsAuthenticated(Boolean(getStoredToken()));
-    apiFetch<HostingPlan[]>('/api/v1/billing/plans')
-      .then((res) => {
-        if (res.data && res.data.length > 0) {
-          setPlans(res.data);
-          const prePlan = searchParams.get('plan');
-          const match = prePlan ? res.data.find((p) => p.id === prePlan || p.slug === prePlan) : null;
-          setSelectedPlanId(match ? match.id : res.data[0].id);
-        }
-      })
-      .catch(() => {});
-  }, [searchParams]);
+  }, []);
 
-  const selectedPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
+  const selectedPlan = selectPlan(plans, selectedPlanId || searchParams.get('plan'));
   const basePrice = selectedPlan
     ? cycle === 'yearly'
-      ? selectedPlan.price_yearly || selectedPlan.price_monthly * 10
+      ? annualPrice(selectedPlan)
       : selectedPlan.price_monthly
     : 0;
   const discountUSD = couponResult?.valid ? Number(couponResult.discount_usd || 0) : 0;
@@ -88,12 +67,16 @@ function OrderCartContent() {
       nextParams.set('plan', selectedPlan.id);
       nextParams.set('cycle', cycle);
       if (domainName.trim()) nextParams.set('domain', domainName.trim());
-      if (couponResult?.code) nextParams.set('coupon', couponResult.code);
+      if (couponCode.trim()) nextParams.set('coupon', couponCode.trim());
       const nextUrl = `/order?${nextParams.toString()}`;
       router.push(`/register?next=${encodeURIComponent(nextUrl)}`);
       return;
     }
 
+    if (couponCode.trim() && !couponResult?.valid) {
+      setCouponError('Apply or remove your coupon before checkout.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await apiFetch<{
@@ -164,38 +147,48 @@ function OrderCartContent() {
                 <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">1. Choose Hosting Plan</h2>
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
                   <button
+                    disabled={applyingCoupon || submitting}
                     onClick={() => {
                       setCycle('monthly');
                       setCouponResult(null);
+                      setCouponError('');
                     }}
                     className={`px-3 py-1 rounded-lg cursor-pointer ${cycle === 'monthly' ? 'bg-white dark:bg-slate-900 shadow-sm' : 'text-slate-500'}`}
                   >
                     Monthly
                   </button>
                   <button
+                    disabled={applyingCoupon || submitting}
                     onClick={() => {
                       setCycle('yearly');
                       setCouponResult(null);
+                      setCouponError('');
                     }}
                     className={`px-3 py-1 rounded-lg cursor-pointer ${cycle === 'yearly' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-600' : 'text-slate-500'}`}
                   >
-                    Yearly (Save)
+                    Yearly
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {loading ? <p role="status">Loading plans…</p> : !plans.length ? (
+                <p role="alert">Plans unavailable. <button className="underline" onClick={retry}>Try again</button></p>
+              ) : null}
+                {!!plans.length && !selectedPlan && <p role="alert">This plan is unavailable. Choose another plan.</p>}
                 {plans.map((p) => {
                   const active = p.id === selectedPlan?.id;
-                  const price = cycle === 'yearly' ? p.price_yearly || p.price_monthly * 10 : p.price_monthly;
-                  const diskGB = p.disk_gb ?? (p.disk_space_mb ? Math.round(p.disk_space_mb / 1024) : 0);
-                  const bwGB = p.bandwidth_gb ?? (p.bandwidth_mb ? Math.round(p.bandwidth_mb / 1024) : 0);
+                  const price = cycle === 'yearly' ? annualPrice(p) : p.price_monthly;
+                  const diskGB = (p.disk_space_mb ? Math.round(p.disk_space_mb / 1024) : 0);
+                  const bwGB = (p.bandwidth_mb ? Math.round(p.bandwidth_mb / 1024) : 0);
                   return (
                     <button
                       key={p.id}
+                      disabled={applyingCoupon || submitting}
                       onClick={() => {
                         setSelectedPlanId(p.id);
                         setCouponResult(null);
+                        setCouponError('');
                       }}
                       className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
                         active
@@ -229,6 +222,7 @@ function OrderCartContent() {
               <input
                 type="text"
                 placeholder="example.com (leave blank to configure later)"
+                disabled={submitting}
                 value={domainName}
                 onChange={(e) => setDomainName(e.target.value)}
                 className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"
@@ -241,6 +235,7 @@ function OrderCartContent() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setPaymentMethod('crypto')}
                   className={`p-3.5 rounded-2xl border text-left cursor-pointer transition ${
                     paymentMethod === 'crypto'
@@ -254,6 +249,7 @@ function OrderCartContent() {
                 </button>
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setPaymentMethod('card')}
                   className={`p-3.5 rounded-2xl border text-left cursor-pointer transition ${
                     paymentMethod === 'card'
@@ -267,6 +263,7 @@ function OrderCartContent() {
                 </button>
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => setPaymentMethod('credit_wallet')}
                   className={`p-3.5 rounded-2xl border text-left cursor-pointer transition ${
                     paymentMethod === 'credit_wallet'
@@ -288,7 +285,7 @@ function OrderCartContent() {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-slate-500">Selected Plan</span>
-                <span className="font-bold">{selectedPlan?.name || 'Loading...'}</span>
+                <span className="font-bold">{selectedPlan?.name || (loading ? 'Loading…' : 'Select a plan')}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Billing Cycle</span>
@@ -317,12 +314,17 @@ function OrderCartContent() {
                   type="text"
                   placeholder="Promo code (e.g. WELCOME20)"
                   value={couponCode}
-                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  disabled={applyingCoupon || submitting}
+                  onChange={(e) => {
+                    setCouponResult(null);
+                    setCouponError('');
+                    setCouponCode(e.target.value.toUpperCase());
+                  }}
                   className="flex-1 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono uppercase"
                 />
                 <button
                   onClick={handleApplyCoupon}
-                  disabled={applyingCoupon || !couponCode.trim()}
+                  disabled={applyingCoupon || submitting || !selectedPlan || !couponCode.trim()}
                   className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1 disabled:opacity-50"
                 >
                   <Tag className="w-3.5 h-3.5" />
@@ -335,7 +337,7 @@ function OrderCartContent() {
 
             <button
               onClick={handleProceedCheckout}
-              disabled={submitting || !selectedPlan}
+              disabled={submitting || applyingCoupon || !selectedPlan}
               className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
             >
               <span>

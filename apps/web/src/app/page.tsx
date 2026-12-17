@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Flame,
@@ -31,159 +31,13 @@ import {
   Menu,
   X,
 } from 'lucide-react';
-import { apiFetch, HostingPlan } from '@/lib/api';
-
-const FALLBACK_PLANS: HostingPlan[] = [
-  {
-    id: '10000000-0000-0000-0000-000000000001',
-    name: 'Starter Cloud',
-    slug: 'starter-cloud',
-    description: 'Perfect for personal websites, blogs, and lightweight web projects.',
-    tier: 'starter',
-    price_monthly: 4.99,
-    price_yearly: 49.99,
-    currency: 'USD',
-    trial_allowed: true,
-    trial_days: 14,
-    is_featured: false,
-    cpu_limit: 1.0,
-    ram_limit_mb: 1024,
-    disk_space_mb: 10240,
-    bandwidth_mb: 102400,
-    max_websites: 1,
-    max_databases: 2,
-    max_mailboxes: 5,
-    max_ftp: 2,
-    dedicated_ip: false,
-    free_ssl: true,
-    features: [
-      '1 Hosted Website',
-      '10 GB NVMe SSD Storage',
-      '100 GB High-Speed Bandwidth',
-      '2 MariaDB / MySQL Databases',
-      '5 Custom Domain Mailboxes',
-      'Free Let\'s Encrypt Wildcard SSL',
-      'Multi-PHP (7.4, 8.1, 8.2, 8.3)',
-      'Automated Weekly Backups',
-    ],
-    is_active: true,
-    sort_order: 1,
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000002',
-    name: 'Business Cloud',
-    slug: 'business-cloud',
-    description: 'High-speed cloud performance for growing businesses, ecommerce, and web agencies.',
-    tier: 'business',
-    price_monthly: 11.99,
-    price_yearly: 119.99,
-    currency: 'USD',
-    trial_allowed: true,
-    trial_days: 14,
-    is_featured: true,
-    cpu_limit: 2.0,
-    ram_limit_mb: 2048,
-    disk_space_mb: 51200,
-    bandwidth_mb: 512000,
-    max_websites: 5,
-    max_databases: 10,
-    max_mailboxes: 25,
-    max_ftp: 10,
-    dedicated_ip: false,
-    free_ssl: true,
-    features: [
-      '5 Hosted Websites',
-      '50 GB NVMe SSD Storage',
-      '500 GB High-Speed Bandwidth',
-      '10 MariaDB & PostgreSQL Databases',
-      '25 Custom Domain Mailboxes',
-      'Free Let\'s Encrypt Wildcard SSL',
-      'Node.js & Python Application Runner',
-      'ModSecurity WAF & Anti-DDoS',
-      'Automated Daily Offsite Backups',
-      '1-Click WordPress & Redis Object Cache',
-      '24/7 Priority Ticket & Live Support',
-    ],
-    is_active: true,
-    sort_order: 2,
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000003',
-    name: 'Enterprise Cloud',
-    slug: 'enterprise-cloud',
-    description: 'Dedicated isolated resources, ultra-fast NVMe, and priority SLA for mission-critical apps.',
-    tier: 'enterprise',
-    price_monthly: 24.99,
-    price_yearly: 249.99,
-    currency: 'USD',
-    trial_allowed: false,
-    trial_days: 0,
-    is_featured: false,
-    cpu_limit: 4.0,
-    ram_limit_mb: 4096,
-    disk_space_mb: 204800,
-    bandwidth_mb: 2048000,
-    max_websites: 25,
-    max_databases: 100,
-    max_mailboxes: 100,
-    max_ftp: 50,
-    dedicated_ip: true,
-    free_ssl: true,
-    features: [
-      '25 Hosted Websites / Staging Environments',
-      '200 GB Ultra NVMe Storage',
-      '2 TB Enterprise Bandwidth',
-      'Dedicated Isolated IPv4 Address',
-      'Unlimited MySQL Databases',
-      'Enterprise Mail Filtering (DKIM/DMARC/SPF)',
-      'Realtime WAF & Anti-DDoS Protection',
-      'Hourly Snapshot Backups with 1-Click Restore',
-      'Dedicated Account Manager & 99.99% Uptime SLA',
-    ],
-    is_active: true,
-    sort_order: 3,
-  },
-  {
-    id: '10000000-0000-0000-0000-000000000004',
-    name: 'Reseller Cloud Pro',
-    slug: 'reseller-cloud-pro',
-    description: 'Start your own web hosting agency with white-label control and individual client cPanels.',
-    tier: 'reseller',
-    price_monthly: 49.99,
-    price_yearly: 499.99,
-    currency: 'USD',
-    trial_allowed: false,
-    trial_days: 0,
-    is_featured: false,
-    cpu_limit: 8.0,
-    ram_limit_mb: 16384,
-    disk_space_mb: 512000,
-    bandwidth_mb: 5120000,
-    max_websites: 100,
-    max_databases: 200,
-    max_mailboxes: 500,
-    max_ftp: 100,
-    dedicated_ip: true,
-    free_ssl: true,
-    features: [
-      '100 Client cPanel Accounts',
-      '500 GB Enterprise NVMe Pool',
-      '5 TB Premium Bandwidth',
-      '100% White-Label Branding (Your Logo)',
-      'Automated Client Provisioning & Suspend/Unsuspend',
-      'Private Nameservers (ns1.yourbrand.com)',
-      'WHM Reseller Management Dashboard',
-      'REST API & WHMCS Module Integration',
-    ],
-    is_active: true,
-    sort_order: 4,
-  },
-];
+import { useHostingPlans } from '@/lib/useHostingPlans';
+import { annualPrice } from '@/lib/pricing.mjs';
 
 const FAQS = [
   {
-    q: 'How does the 14-day free hosting trial work?',
-    a: 'You can register in under 60 seconds without entering a credit card. Your hosting account, DNS zone, and full control panel access are provisioned automatically. You get complete access to test websites, databases, PHP/Node.js stacks, and mail services for 14 days.',
+    q: 'How do I start a free hosting trial?',
+    a: 'Choose a plan marked Free Trial and register. The plan shows how long your trial lasts and the price for your selected billing cycle.',
   },
   {
     q: 'Can I host my own custom domains and get free SSL certificates?',
@@ -208,25 +62,11 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
-  const [plans, setPlans] = useState<HostingPlan[]>(FALLBACK_PLANS);
+  const { plans, loading, retry } = useHostingPlans();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [activePreviewTab, setActivePreviewTab] = useState<'vhosts' | 'databases' | 'mail' | 'terminal'>('vhosts');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    async function loadPlans() {
-      try {
-        const res = await apiFetch<HostingPlan[]>('/api/v1/billing/plans');
-        if (res && Array.isArray(res) && res.length > 0) {
-          setPlans(res);
-        }
-      } catch (err) {
-        console.warn('Using default hosting catalog fallback:', err);
-      }
-    }
-    loadPlans();
-  }, []);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 selection:bg-emerald-600 selection:text-white overflow-x-hidden font-sans">
@@ -279,11 +119,11 @@ export default function LandingPage() {
               Sign In
             </Link>
             <Link
-              href="/register?trial=true"
+              href="#pricing"
               className="px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white text-xs sm:text-sm font-bold shadow-sm shadow-emerald-600/20 transition-all flex items-center gap-1.5 sm:gap-2 group whitespace-nowrap"
             >
-              <span className="hidden xs:inline">Start Free Trial</span>
-              <span className="xs:hidden">Free Trial</span>
+              <span className="hidden xs:inline">View Plans</span>
+              <span className="xs:hidden">Plans</span>
               <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
             </Link>
 
@@ -369,11 +209,11 @@ export default function LandingPage() {
                 Sign In to Control Panel
               </Link>
               <Link
-                href="/register?trial=true"
+                href="#pricing"
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full py-2.5 rounded-xl bg-[#16A34A] text-center text-xs font-bold text-white hover:bg-[#15803D] shadow-sm"
               >
-                Start 14-Day Free Trial
+                View Hosting Plans
               </Link>
             </div>
           </div>
@@ -408,17 +248,17 @@ export default function LandingPage() {
           {/* CTAs */}
           <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
-              href="/register?trial=true"
+              href="#pricing"
               className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-bold text-base shadow-sm shadow-emerald-600/25 hover:shadow-emerald-600/35 transition-all flex items-center justify-center gap-2.5 group"
             >
-              Start 14-Day Free Trial
+              View Hosting Plans
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
             <a
-              href="#pricing"
+              href="#features"
               className="w-full sm:w-auto px-8 py-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-base shadow-xs hover:shadow transition-all flex items-center justify-center gap-2"
             >
-              Explore Hosting Plans
+              Explore Hosting Features
               <ChevronDown className="w-4 h-4 text-slate-500" />
             </a>
           </div>
@@ -747,7 +587,7 @@ export default function LandingPage() {
               Flexible Plans for Every Stage of Growth
             </p>
             <p className="mt-4 text-base text-slate-600">
-              Choose the package that suits your projects. Try Starter or Business free for 14 days with zero risk.
+              Compare storage, bandwidth and monthly or annual pricing. Eligible plans show their free trial period.
             </p>
 
             {/* Monthly / Yearly Toggle */}
@@ -771,17 +611,17 @@ export default function LandingPage() {
                 }`}
               >
                 Yearly Billing
-                <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Save ~17%
-                </span>
               </button>
             </div>
           </div>
 
           {/* Pricing Cards Grid */}
           <div className="mt-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+            {loading ? <p role="status">Loading plans…</p> : !plans.length ? (
+                <p role="alert">Plans unavailable. <button className="underline" onClick={retry}>Try again</button></p>
+              ) : null}
             {plans.map((plan) => {
-              const price = billingCycle === 'yearly' ? plan.price_yearly / 12 : plan.price_monthly;
+              const price = billingCycle === 'yearly' ? annualPrice(plan) / 12 : plan.price_monthly;
               const hasTrial = plan.trial_allowed;
 
               return (
@@ -811,7 +651,7 @@ export default function LandingPage() {
                     </div>
                     {billingCycle === 'yearly' && (
                       <div className="text-[11px] text-emerald-700 font-bold mt-1">
-                        Billed annually (${plan.price_yearly.toFixed(2)} / year)
+                        Billed annually (${annualPrice(plan).toFixed(2)} / year)
                       </div>
                     )}
 
@@ -859,7 +699,7 @@ export default function LandingPage() {
 
                   <div className="mt-8 pt-6 border-t border-slate-100">
                     <Link
-                      href={`/register?plan=${plan.slug}&cycle=${billingCycle}${hasTrial ? '&trial=true' : ''}`}
+                      href={hasTrial ? `/register?plan=${encodeURIComponent(plan.slug)}&cycle=${billingCycle}&trial=true` : `/order?plan=${plan.id}&cycle=${billingCycle}`}
                       className={`w-full py-3.5 px-4 rounded-xl text-center text-xs font-bold transition-all block shadow-sm ${
                         plan.is_featured
                           ? 'bg-[#16A34A] hover:bg-[#15803D] text-white shadow-emerald-600/20'
@@ -1033,10 +873,10 @@ export default function LandingPage() {
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
               <Link
-                href="/register?trial=true"
+                href="#pricing"
                 className="w-full sm:w-auto px-8 py-4 rounded-xl bg-[#16A34A] hover:bg-[#15803D] active:bg-[#166534] text-white font-extrabold text-sm sm:text-base shadow-sm transition-all cursor-pointer"
               >
-                Start 14-Day Free Trial
+                View Hosting Plans
               </Link>
               <Link
                 href="/login"

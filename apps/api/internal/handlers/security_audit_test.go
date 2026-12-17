@@ -2011,6 +2011,13 @@ func TestSecurityAudit_EnterpriseHardenings(t *testing.T) {
 			OrganizationID: orgA,
 			Role:           "customer",
 		}
+		// Home directories are owned through hosting accounts, not org membership alone.
+		if err := memStore.CreateHostingAccount(context.Background(), &store.HostingAccount{
+			ID: uuid.New(), OrganizationID: orgA, UserID: aliceClaims.UserID,
+			Username: siteA.SystemUser, Domain: siteA.PrimaryDomain,
+		}); err != nil {
+			t.Fatal(err)
+		}
 		aliceCtx := context.WithValue(context.Background(), auth.UserContextKey, aliceClaims)
 
 		// Alice attempts to access another customer's /home directory (Bob)
@@ -2085,7 +2092,3 @@ func TestSecurityAudit_EnterpriseHardenings(t *testing.T) {
 		}
 	})
 }
-
-
-
-
