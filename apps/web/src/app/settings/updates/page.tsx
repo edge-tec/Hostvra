@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   RefreshCw,
@@ -59,71 +59,66 @@ export default function UpdatesPage() {
   const [channelSelection, setChannelSelection] = useState<'stable' | 'beta' | 'nightly'>('stable');
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const releaseKnown = Boolean(status?.latest_release?.version && status.latest_release.version !== 'unknown-offline' && !status.latest_release.version.startsWith('main-'));
 
   const showNotification = (type: 'success' | 'error', message: string) => {
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 5000);
   };
 
-  const fetchStatus = async () => {
-    const res = await apiFetch<StatusResponse>('/api/v1/system/updates/status');
-    if (res.success && res.data) {
-      setStatus(res.data);
-      if (res.data.active_job) {
-        setActiveJob(res.data.active_job);
-      } else {
-        setActiveJob(null);
-      }
-      if (res.data.system?.channel) {
-        setChannelSelection(res.data.system.channel);
-      }
+  const fetchStatus = useCallback(async () => {
+    const res = await apiFetch<StatusResponse>('/api/v1/system/updates/status').catch(() => null);
+    if (!res?.success || !res.data?.system) {
+      setStatus(null);
+      return;
     }
-  };
-
-  const fetchJobs = async () => {
-    const res = await apiFetch<UpdateJob[]>('/api/v1/system/updates/jobs');
-    if (res.success && res.data) {
-      setJobs(res.data);
-    }
-  };
-
-  const loadData = async () => {
-    setLoading(true);
-    await Promise.all([fetchStatus(), fetchJobs()]);
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadData();
+    setStatus(res.data);
+    setActiveJob(res.data.active_job ?? null);
+    if (res.data.system.channel) setChannelSelection(res.data.system.channel);
   }, []);
 
-  // Poll when an update job is in progress
-  useEffect(() => {
-    if (activeJob && !['completed', 'failed', 'rolled_back'].includes(activeJob.status)) {
-      pollIntervalRef.current = setInterval(async () => {
-        const res = await apiFetch<UpdateJob>(`/api/v1/system/updates/jobs/${activeJob.id}`);
-        if (res.success && res.data) {
-          setActiveJob(res.data);
-          if (['completed', 'failed', 'rolled_back'].includes(res.data.status)) {
-            fetchStatus();
-            fetchJobs();
-          }
-        }
-      }, 1500);
-    } else {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-        pollIntervalRef.current = null;
-      }
-    }
+  const fetchJobs = useCallback(async () => {
+    const res = await apiFetch<UpdateJob[]>('/api/v1/system/updates/jobs').catch(() => null);
+    if (res?.success) setJobs(res.data ?? []);
+  }, []);
 
-    return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      await Promise.all([fetchStatus(), fetchJobs()]);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchStatus, fetchJobs]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const jobID = activeJob?.id;
+  const jobStatus = activeJob?.status;
+  useEffect(() => {
+    const finished = ['completed', 'failed', 'rolled_back'];
+    if (!jobID || !jobStatus || finished.includes(jobStatus)) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      const res = await apiFetch<UpdateJob>(`/api/v1/system/updates/jobs/${jobID}`).catch(() => null);
+      if (disposed) return;
+      if (res?.success && res.data) {
+        setActiveJob(res.data);
+        if (finished.includes(res.data.status)) {
+          fetchStatus();
+          fetchJobs();
+          return;
+        }
       }
+      timer = setTimeout(poll, res?.success ? 1500 : 5000);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
     };
-  }, [activeJob?.status, activeJob?.id]);
+  }, [jobID, jobStatus, fetchStatus, fetchJobs]);
 
   const handleSwitchChannel = async (newChannel: 'stable' | 'beta' | 'nightly') => {
     setActionLoading(true);
@@ -142,7 +137,7 @@ export default function UpdatesPage() {
   };
 
   const handleStartUpdate = async () => {
-    if (!status?.latest_release) return;
+    if (!releaseKnown || !status?.system?.update_available || activeJob) return;
     setConfirmUpdateModal(false);
     setActionLoading(true);
 
@@ -414,7 +409,7 @@ export default function UpdatesPage() {
                 </div>
               </div>
               <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Healthy
+                {status ? 'Connected' : loading ? 'Checking…' : 'Unavailable'}
               </span>
             </div>
 
@@ -422,31 +417,31 @@ export default function UpdatesPage() {
               <div className="flex justify-between items-center py-1 border-b border-surface-800/60">
                 <span className="text-slate-400">API Gateway Version</span>
                 <span className="font-mono text-slate-200 font-semibold">
-                  v{status?.system?.api_version || '1.0.0'}
+                  v{status?.system?.api_version || '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-surface-800/60">
                 <span className="text-slate-400">Hostvra Linux Agent</span>
                 <span className="font-mono text-slate-200 font-semibold">
-                  v{status?.system?.agent_version || '1.0.0'}
+                  v{status?.system?.agent_version || '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-surface-800/60">
                 <span className="text-slate-400">Database Schema</span>
                 <span className="font-mono text-slate-200 font-semibold">
-                  Revision #{status?.system?.db_schema_version || 5}
+                  Revision #{status?.system?.db_schema_version ?? '—'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-surface-800/60">
                 <span className="text-slate-400">OS Architecture</span>
                 <span className="font-mono text-slate-300">
-                  {status?.system?.os_arch || 'linux/amd64'}
+                  {status?.system?.os_arch || 'Unavailable'}
                 </span>
               </div>
               <div className="flex justify-between items-center py-1">
                 <span className="text-slate-400">Runtime Engine</span>
                 <span className="font-mono text-slate-300">
-                  {status?.system?.go_version || 'go1.27.1'}
+                  {status?.system?.go_version || 'Unavailable'}
                 </span>
               </div>
             </div>
@@ -483,7 +478,7 @@ export default function UpdatesPage() {
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-white">Available Upgrade</h2>
-                  <p className="text-[11px] text-slate-400">Cryptographically Signed Release</p>
+                  <p className="text-[11px] text-slate-400">GitHub release information</p>
                 </div>
               </div>
 
@@ -494,12 +489,12 @@ export default function UpdatesPage() {
                 </span>
               ) : (
                 <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
-                  System Up to Date
+                  {releaseKnown ? 'No upgrade reported' : 'Release status unknown'}
                 </span>
               )}
             </div>
 
-            {status?.latest_release ? (
+            {releaseKnown && status?.latest_release ? (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-surface-950 border border-surface-800">
                   <div>
@@ -566,7 +561,7 @@ export default function UpdatesPage() {
               </div>
             ) : (
               <div className="p-8 text-center text-slate-400 text-xs">
-                No update metadata available currently.
+                {status?.latest_release?.version?.startsWith('main-') ? `GitHub main · ${status.latest_release.version.slice(5)} · No versioned release available for comparison.` : 'Release information unavailable. Retry the update check.'}
               </div>
             )}
           </div>

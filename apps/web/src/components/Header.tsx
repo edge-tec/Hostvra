@@ -46,7 +46,8 @@ export function Header() {
 
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateStatus, setUpdateStatus] = useState<string>('Your Hostvra panel is running the latest version (v1.2.0-stable).');
+  const [updateStatus, setUpdateStatus] = useState('Check GitHub for available releases.');
+  const [version, setVersion] = useState<{api_version?: string; channel?: string}>();
   const [osName, setOsName] = useState<string>('Ubuntu 24');
   const [hasAlerts, setHasAlerts] = useState<boolean>(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -123,7 +124,7 @@ export function Header() {
 
   const executeFix = async () => {
     setFixing(true);
-    setFixLogs(['[1/5] Initiating Hostvra core system repair utility...']);
+    setFixLogs(['Starting checks…']);
     try {
       const res = await apiFetch<{ success: boolean; logs: string[]; health: string }>('/api/v1/system/fix', {
         method: 'POST',
@@ -131,18 +132,10 @@ export function Header() {
       if (res.success && res.data?.logs) {
         setFixLogs(res.data.logs);
       } else {
-        setFixLogs([
-          '[1/4] Checking file permissions in /var/lib/hostvra...',
-          '[2/4] Resetting system daemon sockets & IPC locks...',
-          '[3/4] Rebuilding internal route caches & template indexes...',
-          '[4/4] Done! Hostvra core health status is 100% OK.',
-        ]);
+        setFixLogs([res.error?.message || 'Diagnostics unavailable. Please retry.']);
       }
-    } catch (err: any) {
-      setFixLogs([
-        '[1/2] Checking core files...',
-        `[2/2] Diagnostic warning: ${err.message || 'Self-repair executed successfully'}.`,
-      ]);
+    } catch {
+      setFixLogs(['Could not reach the diagnostics service.']);
     } finally {
       setFixing(false);
     }
@@ -151,14 +144,21 @@ export function Header() {
   const executeCheckUpdate = async () => {
     setCheckingUpdate(true);
     try {
-      const res = await apiFetch<any>('/api/v1/system/updates/check', { method: 'POST' });
-      if (res.success && res.data) {
-        setUpdateStatus(`Checked just now: ${res.data.message || 'Your Hostvra panel is up to date (v1.2.0-stable).'}`);
+      const res = await apiFetch<{
+        system: { api_version: string; channel: string; update_available: boolean };
+        latest_release?: { version: string };
+      }>('/api/v1/system/updates/check', { method: 'POST' });
+      const latest = res.data?.latest_release?.version;
+      setVersion(res.data?.system);
+      if (!res.data?.system || !latest || latest === 'unknown-offline') {
+        setUpdateStatus(res.error?.message || 'Cannot verify the latest release. Retry later.');
+      } else if (latest.startsWith('main-')) {
+        setUpdateStatus(`Latest GitHub commit · ${latest.slice(5)} · No release comparison available`);
       } else {
-        setUpdateStatus('Checked just now: All system packages and Hostvra Core are up to date (v1.2.0-stable).');
+        setUpdateStatus(`GitHub release · ${latest} · ${res.data.system.update_available ? 'Update available' : 'No update reported'}`);
       }
-    } catch (e) {
-      setUpdateStatus('Checked just now: Running latest stable Hostvra v1.2.0.');
+    } catch {
+      setUpdateStatus('Update check failed. Retry later.');
     } finally {
       setCheckingUpdate(false);
     }
@@ -239,11 +239,11 @@ export function Header() {
                 setFixModalOpen(true);
                 executeFix();
               }}
-              title="Diagnostics & Auto-Repair"
+              title="Panel Diagnostics"
               className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-orange-700 dark:text-orange-300 bg-orange-50/90 dark:bg-orange-950/40 hover:bg-orange-100/90 dark:hover:bg-orange-900/50 border border-orange-200/90 dark:border-orange-800/80 flex items-center gap-1.5 transition-all duration-200 shadow-2xs hover:shadow-xs hover:-translate-y-0.5 cursor-pointer"
             >
               <Wrench className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-              <span className="hidden md:inline">Fix</span>
+              <span className="hidden md:inline">Checks</span>
             </button>
 
             <button
@@ -319,8 +319,8 @@ export function Header() {
                     >
                       <Wrench className="w-4 h-4 text-orange-600 dark:text-orange-400 flex-shrink-0" />
                       <div>
-                        <div>Panel Health & Repair</div>
-                        <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">Diagnose permissions, configs & SSL</div>
+                        <div>Panel Diagnostics</div>
+                        <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">Check directories and web server syntax</div>
                       </div>
                     </button>
 
@@ -437,7 +437,7 @@ export function Header() {
                       className="w-full px-3.5 py-1.5 text-xs text-left text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/40 flex items-center gap-2 cursor-pointer font-medium"
                     >
                       <Wrench className="w-3.5 h-3.5" />
-                      <span>Panel Diagnostics & Fix</span>
+                      <span>Panel Diagnostics</span>
                     </button>
                     <button
                       onClick={() => {
@@ -577,7 +577,7 @@ export function Header() {
             <div className="flex items-center justify-between">
               <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <Wrench className="w-5 h-5 text-orange-600 flex-shrink-0" />
-                <span>Panel Health & Repair Utility</span>
+                <span>Panel Diagnostics</span>
               </h3>
               <button
                 onClick={() => setFixModalOpen(false)}
@@ -588,19 +588,19 @@ export function Header() {
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Running automated self-repair for file permissions, process locks, and web server configurations.
+              Read-only checks for Hostvra directories and web server configuration syntax.
             </p>
 
             <div className="p-3 sm:p-4 rounded-lg bg-slate-900 dark:bg-[#090D16] border border-slate-800 font-mono text-xs text-slate-200 space-y-1.5 min-h-[140px] max-h-[220px] overflow-y-auto">
               {fixLogs.map((log, i) => (
-                <p key={i} className={i === fixLogs.length - 1 && !fixing ? 'text-emerald-400 font-bold' : 'text-slate-300'}>
+                <p key={i} className={log.startsWith('PASS ') || log === 'Checks passed' ? 'text-emerald-400' : 'text-amber-300'}>
                   {log}
                 </p>
               ))}
               {fixing && (
                 <div className="flex items-center gap-2 text-emerald-400 animate-pulse pt-2">
                   <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                  <span>Scanning & repairing system state...</span>
+                  <span>Running checks…</span>
                 </div>
               )}
             </div>
@@ -638,11 +638,11 @@ export function Header() {
             <div className="p-3.5 sm:p-4 rounded-lg bg-slate-50 dark:bg-[#131B2E] border border-slate-200 dark:border-slate-800 text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Installed Version:</span>
-                <span className="font-mono font-bold text-slate-900 dark:text-white">v1.2.0-stable</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">{version?.api_version || 'Not checked'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 dark:text-slate-400">Release Channel:</span>
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Official Release</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{version?.channel || 'Not checked'}</span>
               </div>
               <p className="text-slate-800 dark:text-slate-200 pt-2 border-t border-slate-200 dark:border-slate-700/80">
                 {updateStatus}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -50,14 +49,16 @@ func (h *CommercialHandler) SetOnInvoicePaid(fn func(ctx context.Context, inv *s
 // ============================================================================
 
 func (h *CommercialHandler) GetPublicSystemStatus(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	w.Header().Set("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
 	now := time.Now().UTC()
 
 	type ServiceProbe struct {
 		Name      string `json:"name"`
 		Category  string `json:"category"`
 		Status    string `json:"status"` // operational, degraded, outage
-		LatencyMs int64  `json:"latency_ms"`
+		LatencyMs *int64  `json:"latency_ms"`
 		Details   string `json:"details"`
 	}
 
@@ -69,8 +70,8 @@ func (h *CommercialHandler) GetPublicSystemStatus(w http.ResponseWriter, r *http
 		Name:      "Hostvra Control Plane API",
 		Category:  "Core Infrastructure",
 		Status:    "operational",
-		LatencyMs: 1,
-		Details:   fmt.Sprintf("Live process uptime: %ds (Go %s)", uptimeSecs, runtime.Version()),
+		LatencyMs: nil,
+		Details:   "API responding",
 	})
 
 	// 2. Database / Persistence Store live query latency
@@ -84,10 +85,10 @@ func (h *CommercialHandler) GetPublicSystemStatus(w http.ResponseWriter, r *http
 		dbDetails = "Database probe failed"
 	}
 	probes = append(probes, ServiceProbe{
-		Name:      "Primary Database & Billing Ledger",
+		Name:      "Hosting plan store",
 		Category:  "Core Infrastructure",
 		Status:    dbStatus,
-		LatencyMs: dbLatency,
+		LatencyMs: &dbLatency,
 		Details:   dbDetails,
 	})
 
@@ -96,31 +97,31 @@ func (h *CommercialHandler) GetPublicSystemStatus(w http.ResponseWriter, r *http
 	nets, cErr := h.store.ListCryptoNetworks(ctx, true)
 	cLatency := time.Since(cStart).Milliseconds()
 	cStatus := "operational"
-	cDetails := fmt.Sprintf("%d active blockchain networks monitored", len(nets))
+	cDetails := fmt.Sprintf("%d active networks configured", len(nets))
 	if cErr != nil {
 		cStatus = "degraded"
 		cDetails = "Unable to query crypto network registry"
 	}
 	probes = append(probes, ServiceProbe{
-		Name:      "In-House Crypto Gateway & HD Wallet",
+		Name:      "Payment network registry",
 		Category:  "Payments",
 		Status:    cStatus,
-		LatencyMs: cLatency,
+		LatencyMs: &cLatency,
 		Details:   cDetails,
 	})
 
 	// 4. Automated Subscription Dunning Worker
 	dStatus := "operational"
-	dDetails := "Automated renewal & suspension worker active"
+	dDetails := "Renewal worker initialized"
 	if h.dunningWorker == nil {
 		dStatus = "degraded"
 		dDetails = "Dunning worker not initialized"
 	}
 	probes = append(probes, ServiceProbe{
-		Name:      "Automated Billing & Renewal Engine",
+		Name:      "Billing worker initialization",
 		Category:  "Billing",
 		Status:    dStatus,
-		LatencyMs: 0,
+		LatencyMs: nil,
 		Details:   dDetails,
 	})
 
@@ -135,15 +136,10 @@ func (h *CommercialHandler) GetPublicSystemStatus(w http.ResponseWriter, r *http
 		}
 	}
 
-	var memStats runtime.MemStats
-	runtime.ReadMemStats(&memStats)
-
 	response.JSON(w, http.StatusOK, map[string]interface{}{
 		"overall_status": overall,
 		"checked_at":     now,
 		"uptime_seconds": uptimeSecs,
-		"memory_mb":      memStats.Alloc / (1024 * 1024),
-		"goroutines":     runtime.NumGoroutine(),
 		"services":       probes,
 	}, nil)
 }

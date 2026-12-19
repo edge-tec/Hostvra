@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, AlertTriangle, XCircle, RefreshCw, Activity, Server, ArrowLeft } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
@@ -9,7 +9,7 @@ interface ServiceProbe {
   name: string;
   category: string;
   status: 'operational' | 'degraded' | 'outage';
-  latency_ms: number;
+  latency_ms: number | null;
   details: string;
 }
 
@@ -17,8 +17,6 @@ interface StatusPayload {
   overall_status: string;
   checked_at: string;
   uptime_seconds: number;
-  memory_mb: number;
-  goroutines: number;
   services: ServiceProbe[];
 }
 
@@ -27,8 +25,12 @@ export default function PublicStatusPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const busy = useRef(false);
   const loadStatus = useCallback(async () => {
+    if (busy.current || document.hidden) return;
+    busy.current = true;
     setLoading(true);
+    setData(null);
     setError(null);
     try {
       const res = await apiFetch<StatusPayload>('/api/v1/public/status');
@@ -37,6 +39,7 @@ export default function PublicStatusPage() {
     } catch (e: any) {
       setError(e.message || 'Control plane unreachable');
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   }, []);
@@ -44,7 +47,11 @@ export default function PublicStatusPage() {
   useEffect(() => {
     loadStatus();
     const timer = setInterval(loadStatus, 30000);
-    return () => clearInterval(timer);
+    document.addEventListener('visibilitychange', loadStatus);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', loadStatus);
+    };
   }, [loadStatus]);
 
   const formatUptime = (secs: number) => {
@@ -64,7 +71,7 @@ export default function PublicStatusPage() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">Hostvra System Status</h1>
-              <p className="text-xs text-slate-500">Live real-time telemetry from production probes (no fabricated uptime numbers)</p>
+              <p className="text-xs text-slate-500">Service checks refresh every 30 seconds</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -86,6 +93,7 @@ export default function PublicStatusPage() {
           </div>
         </div>
 
+        {loading && <p role="status">Checking services…</p>}
         {error && (
           <div className="p-5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm font-semibold flex items-center gap-3">
             <XCircle className="w-5 h-5 shrink-0" />
@@ -115,9 +123,7 @@ export default function PublicStatusPage() {
                   </p>
                 </div>
               </div>
-              <div className="text-xs font-mono text-slate-500 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
-                RAM: {data.memory_mb} MB • Workers: {data.goroutines}
-              </div>
+
             </div>
 
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl overflow-hidden shadow-sm divide-y divide-slate-100 dark:divide-slate-800">
@@ -131,7 +137,7 @@ export default function PublicStatusPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-[11px] font-mono text-slate-400">{svc.latency_ms} ms</span>
+                    <span className="text-[11px] font-mono text-slate-400">{svc.latency_ms == null ? '—' : `${svc.latency_ms} ms`}</span>
                     <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase ${
                       svc.status === 'operational'
                         ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400'

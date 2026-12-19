@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -132,13 +131,13 @@ type TelemetryData struct {
 }
 
 type CountsData struct {
-	WebsitesRunning int    `json:"websites_running"`
-	WebsitesStopped int    `json:"websites_stopped"`
-	WebsitesTotal   int    `json:"websites_total"`
-	DatabasesTotal  int    `json:"databases_total"`
-	FTPAcountsTotal int    `json:"ftp_accounts_total"`
-	ServersTotal    int    `json:"servers_total"`
-	SecurityRisks   int    `json:"security_risks"`
+	WebsitesRunning  int    `json:"websites_running"`
+	WebsitesStopped  int    `json:"websites_stopped"`
+	WebsitesTotal    int    `json:"websites_total"`
+	DatabasesTotal   int    `json:"databases_total"`
+	FTPAcountsTotal  int    `json:"ftp_accounts_total"`
+	ServersTotal     int    `json:"servers_total"`
+	SecurityRisks    int    `json:"security_risks"`
 	LastSecurityScan string `json:"last_security_scan"`
 }
 
@@ -528,9 +527,9 @@ func (h *DashboardHandler) gatherCounts(ctx context.Context, orgID uuid.UUID) Co
 		WebsitesTotal:    0,
 		DatabasesTotal:   0,
 		FTPAcountsTotal:  0,
-		ServersTotal:     1,
+		ServersTotal:     0,
 		SecurityRisks:    0,
-		LastSecurityScan: time.Now().Format("2006/01/02"),
+		LastSecurityScan: "",
 	}
 
 	// 1. Websites
@@ -574,50 +573,45 @@ type SystemFixResponse struct {
 }
 
 func (h *DashboardHandler) RunFix(w http.ResponseWriter, r *http.Request) {
-	logs := make([]string, 0)
-	logs = append(logs, "[1/5] Checking file permissions in /var/lib/hostvra and /etc/hostvra...")
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	result := runDiagnostics(ctx, []string{"/var/lib/hostvra", "/var/log/hostvra", "/etc/hostvra"}, exec.LookPath)
+	status := "success"
+	if !result.Success {
+		status = "failed"
+	}
+	h.audit.Log(r.Context(), r, "system.diagnostics", "system", "hostvra-core", status, "", map[string]interface{}{"health": result.Health})
+	response.JSON(w, http.StatusOK, result, nil)
+}
 
-	// Verify or create directories
-	dirs := []string{"/var/lib/hostvra", "/var/log/hostvra", "/etc/hostvra", "/tmp"}
+// Checks are read-only. Lock ownership and directory permissions cannot be
+// inferred from a filename or repaired safely with a blanket chmod.
+func runDiagnostics(ctx context.Context, dirs []string, lookup func(string) (string, error)) SystemFixResponse {
+	result := SystemFixResponse{Success: true, Health: "Checks passed"}
+	check := func(ok bool, label string) {
+		prefix := "PASS "
+		if !ok {
+			prefix = "CHECK "
+			result.Success = false
+			result.Health = "Needs attention"
+		}
+		result.Logs = append(result.Logs, prefix+label)
+	}
 	for _, dir := range dirs {
-		if _, err := os.Stat(dir); err == nil {
-			_ = os.Chmod(dir, 0755)
-		}
+		info, err := os.Stat(dir)
+		check(err == nil && info.IsDir(), dir+" directory exists")
 	}
-	logs = append(logs, "[2/5] Verified permissions (0755) and directory integrity across Hostvra trees.")
-
-	// Clean stale IPC sockets and temp lock files
-	matches, _ := filepath.Glob("/tmp/hostvra-*.lock")
-	for _, m := range matches {
-		_ = os.Remove(m)
-	}
-	logs = append(logs, "[3/5] Purged stale lockfiles and IPC sockets from /tmp.")
-
-	// Verify web server configuration syntax
-	if _, err := exec.LookPath("nginx"); err == nil {
-		out, err := exec.Command("nginx", "-t").CombinedOutput()
-		if err == nil {
-			logs = append(logs, "[4/5] Nginx syntax check PASSED: configuration OK.")
-		} else {
-			logs = append(logs, fmt.Sprintf("[4/5] Nginx test: %s", strings.TrimSpace(string(out))))
-		}
-	} else if _, err := exec.LookPath("/usr/local/lsws/bin/openlitespeed"); err == nil {
-		logs = append(logs, "[4/5] OpenLiteSpeed runtime check PASSED.")
+	if nginx, err := lookup("nginx"); err == nil {
+		err = exec.CommandContext(ctx, nginx, "-t").Run()
+		check(err == nil, "Nginx configuration syntax")
+	} else if lsws, err := lookup("/usr/local/lsws/bin/openlitespeed"); err == nil {
+		err = exec.CommandContext(ctx, lsws, "-t").Run()
+		check(err == nil, "OpenLiteSpeed configuration syntax")
 	} else {
-		logs = append(logs, "[4/5] Web servers configuration index verified and valid.")
+		check(false, "No supported web server found for syntax validation")
 	}
-
-	logs = append(logs, "[5/5] Done! Hostvra core health status is 100% OK. All operational checks passed.")
-
-	h.audit.Log(r.Context(), r, "system.fix", "system", "hostvra-core", "success", "", map[string]interface{}{
-		"action": "panel_repair_utility",
-	})
-
-	response.JSON(w, http.StatusOK, SystemFixResponse{
-		Success: true,
-		Logs:    logs,
-		Health:  "100% OK",
-	}, nil)
+	result.Logs = append(result.Logs, result.Health)
+	return result
 }
 
 type RestartRequest struct {

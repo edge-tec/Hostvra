@@ -295,15 +295,15 @@ export function GlobalSearchModal({
     },
     {
       id: 'action-fix',
-      title: 'Run Self-Repair Utility',
-      subtitle: 'Re-align socket permissions, Nginx config & system health',
+      title: 'Run Panel Diagnostics',
+      subtitle: 'Check Hostvra directories and web server configuration',
       category: 'Quick Actions',
       action: () => {
         onClose();
         if (onTriggerFix) onTriggerFix();
       },
       icon: Wrench,
-      badge: 'Repair',
+      badge: 'Diagnostics',
       badgeColor: 'bg-orange-500/10 text-orange-600',
       keywords: ['fix', 'repair', 'permissions', 'health'],
     },

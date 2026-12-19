@@ -1,5 +1,6 @@
 'use client';
 
+import OperationsSummary from '@/components/OperationsSummary';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -238,7 +239,7 @@ export default function DashboardPage() {
     ftp_accounts_total: 0,
     servers_total: 1,
     security_risks: 0,
-    last_security_scan: new Date().toISOString().slice(0, 10).replace(/-/g, '/'),
+    last_security_scan: '',
   });
 
   // Realtime Hardware telemetry
@@ -280,7 +281,10 @@ export default function DashboardPage() {
       .catch(() => {});
   }, []);
 
+  const inFlight = useRef(false);
   const fetchData = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setIsRefreshing(true);
     try {
       const [overviewRes, serversRes, appsRes] = await Promise.all([
@@ -325,6 +329,7 @@ export default function DashboardPage() {
       setApiError(err?.message || 'Failed to load live dashboard telemetry');
       console.error('Failed to load dashboard data', err);
     } finally {
+      inFlight.current = false;
       setLoading(false);
       setTimeout(() => setIsRefreshing(false), 500);
     }
@@ -355,6 +360,8 @@ export default function DashboardPage() {
     setChartHistory(initialPoints);
 
     const interval = setInterval(async () => {
+      if (document.hidden || inFlight.current) return;
+      inFlight.current = true;
       const timeStr = new Date().toTimeString().slice(0, 8);
       try {
         const res = await apiFetch<DashboardOverview>('/api/v1/dashboard/overview');
@@ -396,6 +403,8 @@ export default function DashboardPage() {
         }
       } catch (err: any) {
         setApiError(err?.message || 'Network error fetching realtime telemetry');
+      } finally {
+        inFlight.current = false;
       }
     }, 2500);
 
@@ -714,6 +723,8 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+
+        {userRole === 'admin' && <OperationsSummary />}
 
         {/* Realtime API Disconnected Alert */}
         {apiError && (
@@ -1114,12 +1125,12 @@ export default function DashboardPage() {
 
             {/* 4. Security */}
             <Link
-              href="/firewall"
+              href="/security"
               className="group p-3 rounded-xl border border-slate-200/80 dark:border-surface-800 hover:border-emerald-500/50 bg-slate-50/50 dark:bg-surface-800/20 hover:bg-white dark:hover:bg-surface-800/60 transition-all duration-200 shadow-2xs hover:shadow-sm"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="font-bold text-slate-800 dark:text-slate-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                  Security Defense
+                  Security Center
                 </span>
                 <div className="w-7 h-7 rounded-lg bg-emerald-100/70 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">
                   <ShieldCheck className="w-4 h-4" />
@@ -1127,10 +1138,10 @@ export default function DashboardPage() {
               </div>
               <div className="space-y-1">
                 <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                  <span>Risks: {counts.security_risks} (Clean)</span>
+                  <span>Review scan history</span>
                 </div>
                 <span className="text-[10px] text-slate-400 block truncate">
-                  Scanned: {counts.last_security_scan}
+                  Manage scans and findings
                 </span>
               </div>
             </Link>

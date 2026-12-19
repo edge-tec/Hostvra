@@ -584,6 +584,7 @@ func main() {
 				r.Delete("/{id}", adminUsersHandler.DeleteUser)
 			})
 
+			r.With(rbac.RequireAdmin()).Get("/dashboard/operations", dashboardHandler.Operations)
 			r.With(rbac.RequireAdmin()).Post("/system/fix", dashboardHandler.RunFix)
 			r.With(rbac.RequireAdmin()).Post("/system/restart", dashboardHandler.RestartTarget)
 
